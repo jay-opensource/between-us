@@ -1,0 +1,302 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { advance, startCode, readChat } = require("../core.js");
+const { memoryStore, makeGroup, post, start, turn, playOut } = require("./test_group.js");
+
+const NAMES = ["ana", "ben", "cy", "dee", "eve", "José", "गौरव", "தமிழ்", "fay", "gus"];
+const names = (n) => Array.from({ length: n }, (_, i) => NAMES[i] ?? `p${i}`);
+const codesIn = (chat) => chat.trim().split("\n").map((line) => line.split(": ")[1]);
+const sidOf = (group) => codesIn(group.chat)[0].split(".")[1];
+const fingerprintOf = (codes) => {
+  const sorted = [...codes].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  return createHash("sha256").update(sorted.join("\n"), "utf8").digest("base64").slice(0, 10);
+};
+const refused = (out, code) => {
+  assert.equal(out.refusal?.code, code, JSON.stringify(out.refusal));
+  assert.deepEqual(Object.keys(out.refusal), ["code", "text"]);
+  assert.match(out.refusal.text, /^[^\n]+\.$/);
+  assert.equal(out.next, null);
+  assert.equal(out.result, null);
+};
+const results = (outs) => [...outs.values()].map((out) => out.result);
+
+// The average as "units.cents" is the nearest cent to total / n, halves going up.
+function assertAverage(average, total, n) {
+  const [units, cents] = average.split(".");
+  assert.equal(cents.length, 2);
+  const c = BigInt(units) * 100n + BigInt(cents);
+  const off = 100n * total - c * BigInt(n);
+  assert.ok(2n * off < BigInt(n) && 2n * off >= -BigInt(n), `${average} for ${total} / ${n}`);
+}
+
+// mulberry32, so a failing random group can be run again from its seed
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("a 5-person total is exact, and all five see the same result and fingerprint", async () => {
+  const answers = [52000, 61000, 48500, 75250, 59999];
+  const group = makeGroup(names(5), answers);
+  await start(group, "team-pay", "T", { min: 0, max: 200000 });
+  const outs = await playOut(group);
+  for (const result of results(outs)) {
+    assert.equal(result.total, 296749n);
+    assert.equal(result.average, "59349.80");
+    assert.deepEqual([result.counts, result.medianBand], [null, null]);
+    assert.equal(result.fingerprint, fingerprintOf(codesIn(group.chat)));
+  }
+  const { codes } = await readChat(group.chat);
+  const reveals = codes.filter((c) => c.kind === "R").map((c) => c.fields[0]);
+  assert.equal(reveals.length, 5);
+  for (const answer of answers) assert.ok(!reveals.includes(String(answer)));
+});
+
+test("the step counter says the step and names who it waits for", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "steps", "T", { min: 0, max: 10 });
+  const [ana, ben, cy] = group.people;
+  const stepOf = async (person) => (await advance(group.chat, person, person.store)).step;
+  assert.deepEqual((await turn(group, ana)).step, { n: 1, of: 3, waitingFor: [] });
+  await turn(group, ben);
+  await turn(group, cy);
+  const everyone = ["ana", "ben", "cy"];
+  assert.deepEqual(await stepOf({ ...ana, ready: false }), { n: 1, of: 3, waitingFor: everyone });
+  await turn(group, ben);
+  assert.deepEqual(await stepOf(ana), { n: 2, of: 3, waitingFor: ["ana", "cy"] });
+  await turn(group, ana);
+  await turn(group, cy);
+  await turn(group, cy);
+  assert.deepEqual(await stepOf(ana), { n: 3, of: 3, waitingFor: ["ana", "ben"] });
+  const outs = await playOut(group);
+  for (const out of outs.values()) assert.deepEqual(out.step, { n: 3, of: 3, waitingFor: [] });
+  assert.deepEqual(outs.get("ana").members, ["ana", "ben", "cy"]);
+});
+
+test("a poll gives the counts; bands give the counts and the median band", async () => {
+  const cases = [
+    ["P", ["tea", "coffee", "juice", "water"], [1, 1, 3, 0, 1], [1, 3, 0, 1], null],
+    ["B", ["low", "mid", "high", "top", "max"], [4, 1, 0, 1, 3], [1, 2, 0, 1, 1], "mid"],
+    ["B", ["low", "mid", "high", "top"], [3, 0, 2, 0], [2, 0, 1, 1], "low"],
+    ["B", ["under 30k", "30-50k", "over 50k"], [2, 2, 1], [0, 1, 2], "over 50k"],
+  ];
+  for (const [job, labels, answers, counts, medianBand] of cases) {
+    const group = makeGroup(names(answers.length), answers);
+    await start(group, "vote", job, { labels });
+    for (const result of results(await playOut(group))) {
+      assert.deepEqual([result.counts, result.medianBand], [counts, medianBand]);
+      assert.deepEqual([result.total, result.average], [null, null]);
+      assert.deepEqual(result.job, { kind: job, labels });
+    }
+  }
+});
+
+// One random group, from its own seed, so it plays the same however the groups interleave.
+async function randomGroup(g) {
+  const random = seeded(20261220 + g);
+  const below = (n) => Math.floor(random() * n);
+  const big = (top) => ((BigInt(below(2 ** 32)) << 32n) | BigInt(below(2 ** 32))) % (top + 1n);
+  const shuffle = (people) => people.map((p) => [random(), p]).sort((a, b) => a[0] - b[0])
+    .map(([, p]) => p);
+  const n = 3 + below(18);
+  const kind = "TPB"[below(3)];
+  const size = 2 + below(19);
+  const labels = Array.from({ length: size }, (_, i) => `option ${i}`);
+  const top = below(4) === 0 ? (2n ** 63n - 1n) / BigInt(n) : BigInt(below(10 ** 9));
+  const min = big(top);
+  const answer = () => (kind === "T" ? min + big(top - min) : below(size));
+  const answers = Array.from({ length: n }, answer);
+  const group = makeGroup(names(n), answers.map(String));
+  await start(group, `g${g}`, kind, kind === "T" ? { min, max: top } : { labels });
+  const outs = await playOut(group, { order: shuffle });
+  const where = `group ${g}: ${kind} n=${n} answers ${answers.join(",")}`;
+  for (const result of results(outs)) {
+    assert.ok(result, where);
+    if (kind === "T") {
+      const total = answers.reduce((a, b) => a + b, 0n);
+      assert.equal(result.total, total, where);
+      assertAverage(result.average, total, n);
+      continue;
+    }
+    const counts = labels.map((_, i) => answers.filter((a) => a === i).length);
+    assert.deepEqual(result.counts, counts, where);
+    assert.equal(result.counts.reduce((a, b) => a + b), n, where);
+    const median = [...answers].sort((a, b) => a - b)[Math.ceil(n / 2) - 1];
+    assert.equal(result.medianBand, kind === "B" ? labels[median] : null, where);
+  }
+  assert.equal(new Set(results(outs).map((r) => r.fingerprint)).size, 1, where);
+}
+
+test("1,000 random groups of 3 to 20 give exactly the brute-force totals and counts", async (t) => {
+  const began = Date.now();
+  for (let g = 0; g < 1000; g += 10) {
+    await Promise.all(Array.from({ length: 10 }, (_, k) => randomGroup(g + k)));
+  }
+  t.diagnostic(`1,000 groups took ${((Date.now() - began) / 1000).toFixed(1)} s`);
+});
+
+test("the start code carries the session word, the job and the options or range", async () => {
+  const total = (await startCode("team-pay", "ana", "T", { min: 0, max: 90000 })).next;
+  const poll = (await startCode("lunch", "गौरव", "P", { labels: ["tea", "chai ☕"] })).next;
+  const [t, p] = (await readChat(`${total}\n${poll}`)).codes;
+  assert.match(t.sid, /^team-pay-[A-Za-z0-9]{4}$/);
+  assert.deepEqual([t.name, t.kind, t.fields], ["ana", "S", ["T", "0", "90000"]]);
+  assert.match(p.sid, /^lunch-[A-Za-z0-9]{4}$/);
+  const labels = JSON.parse(Buffer.from(p.fields[1], "base64").toString("utf8"));
+  assert.deepEqual([p.name, p.fields[0], labels], ["गौरव", "P", ["tea", "chai ☕"]]);
+  const sids = new Set();
+  for (let i = 0; i < 50; i++) sids.add((await startCode("w", "ana", "B", { labels })).next);
+  assert.equal(sids.size, 50);
+});
+
+test("a bad word, name, job, option list or range is refused", async () => {
+  const labels = ["a", "b"];
+  const cases = [
+    [["", "ana", "T", { min: 0, max: 9 }], "bad-word"],
+    [["Team", "ana", "T", { min: 0, max: 9 }], "bad-word"],
+    [["a b", "ana", "T", { min: 0, max: 9 }], "bad-word"],
+    [["a.b", "ana", "T", { min: 0, max: 9 }], "bad-word"],
+    [["x".repeat(21), "ana", "T", { min: 0, max: 9 }], "bad-word"],
+    [["w", "", "P", { labels }], "bad-name"],
+    [["w", "an a", "P", { labels }], "bad-name"],
+    [["w", "ana:1", "P", { labels }], "bad-name"],
+    [["w", "x".repeat(21), "P", { labels }], "bad-name"],
+    [["w", "ana", "X", { labels }], "bad-start"],
+    [["w", "ana", "P", { labels: ["only"] }], "bad-start"],
+    [["w", "ana", "B", { labels: [] }], "bad-start"],
+    [["w", "ana", "B", { labels: Array(21).fill("x") }], "bad-start"],
+    [["w", "ana", "T", { min: 10, max: 9 }], "bad-start"],
+    [["w", "ana", "T", { min: -1, max: 9 }], "bad-start"],
+    [["w", "ana", "T", { min: 0, max: 1.5 }], "bad-start"],
+    [["w", "ana", "T", { min: 0, max: "nine" }], "bad-start"],
+    [["w", "ana", "T", { min: "01", max: 9 }], "bad-start"],
+  ];
+  for (const [args, code] of cases) refused(await startCode(...args), code);
+  assert.equal((await startCode("w", "ana", "T", { min: 5, max: 5 })).refusal, null);
+});
+
+test("a bad name, no start code and an answer outside the range are refused", async () => {
+  const store = memoryStore();
+  const ana = { name: "ana", answer: 1, ready: true };
+  refused(await advance("", ana, store), "no-start");
+  refused(await advance("hello\nlunch?", ana, store), "no-start");
+  const group = makeGroup(["ana", "ben", "cy"], [5, 11, "4.5"]);
+  await start(group, "range", "T", { min: 0, max: 10 });
+  refused(await advance(group.chat, { name: "an a" }, store), "bad-name");
+  for (const person of group.people) await turn(group, person);
+  const outs = [];
+  for (const person of group.people) outs.push(await turn(group, person));
+  assert.match(outs[0].next, /\.C\./);
+  refused(outs[1], "bad-answer");
+  refused(outs[2], "bad-answer");
+  const cy = { ...group.people[2], ready: false };
+  const waiting = await advance(group.chat, cy, cy.store);
+  assert.deepEqual([waiting.next, waiting.refusal, waiting.step.n], [null, null, 2]);
+});
+
+test("nothing raw escapes advance: an unexpected error is one plain refusal", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "odd", "T", { min: 0, max: 9 });
+  const broken = { keys() { throw new Error("SecurityError: storage is disabled"); } };
+  const me = { name: "ana", answer: 1, ready: true };
+  const outs = [await advance(group.chat, me, broken), await advance(null, me, memoryStore())];
+  for (const out of outs) {
+    refused(out, "broken");
+    assert.deepEqual(Object.keys(out), ["next", "result", "step", "members", "refusal", "notes"]);
+  }
+});
+
+test("pressing Next twice gives the same K, the same C and the same R", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [3, 1, 4, 1]);
+  await start(group, "twice", "T", { min: 0, max: 9 });
+  const [ana] = group.people;
+  const twice = async () => {
+    const first = await advance(group.chat, ana, ana.store);
+    assert.equal((await advance(group.chat, ana, ana.store)).next, first.next);
+    return first.next;
+  };
+  const kinds = [];
+  for (let round = 0; round < 3; round++) {
+    kinds.push((await twice()).split(".")[3]);
+    post(group, "ana", await twice());
+    for (const person of group.people.slice(1)) await turn(group, person);
+  }
+  assert.deepEqual(kinds, ["K", "C", "R"]);
+  assert.equal((await advance(group.chat, ana, ana.store)).next, null);
+});
+
+test("after the C the store holds no key field, only the stored R", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "keys", "T", { min: 0, max: 9 });
+  for (const person of group.people) await turn(group, person);
+  const sid = sidOf(group);
+  for (const p of group.people) assert.deepEqual(p.store.keys(), [`bu:${sid}:${p.name}:key`]);
+  for (const person of group.people) await turn(group, person);
+  for (const p of group.people) assert.deepEqual(p.store.keys(), [`bu:${sid}:${p.name}:r`]);
+});
+
+test("four people sharing one store never overwrite each other", async () => {
+  const shared = memoryStore();
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 45], shared);
+  await start(group, "one-browser", "T", { min: 0, max: 100 });
+  const sid = sidOf(group);
+  const fields = (field) => group.people.map((p) => `bu:${sid}:${p.name}:${field}`);
+  for (const person of group.people) await turn(group, person);
+  assert.deepEqual(shared.keys(), fields("key"));
+  for (const person of group.people) await turn(group, person);
+  assert.deepEqual(shared.keys(), fields("r"));
+  for (const result of results(await playOut(group))) assert.equal(result.total, 105n);
+  assert.deepEqual(shared.keys(), []);
+});
+
+test("a member mid-way finishes the session after a second and a prank start code", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [1, 2, 3, 4]);
+  await start(group, "first", "T", { min: 0, max: 9 });
+  for (const person of group.people) await turn(group, person);
+  post(group, "ben", (await startCode("second", "ben", "P", { labels: ["a", "b"] })).next);
+  for (const person of group.people) await turn(group, person);
+  const prank = (await startCode("prank", "eve", "T", { min: 0, max: 1 })).next;
+  post(group, "eve", prank);
+  const outs = await playOut(group);
+  for (const result of results(outs)) assert.equal(result.total, 10n);
+  assert.match(outs.get("ana").notes.join(" "), /other sessions/);
+  for (const person of group.people) {
+    const after = await advance(group.chat, person, person.store);
+    assert.equal(after.next.split(".")[1], prank.split(".")[1]);
+    assert.match(after.next, /\.K\./);
+  }
+  const newcomer = await advance(group.chat, { name: "fay" }, memoryStore());
+  assert.equal(newcomer.next.split(".")[1], prank.split(".")[1]);
+});
+
+test("n x max = 2^63 - 1 is allowed and exact; 2^63 or more is refused at the commit", async () => {
+  const max = 1317624576693539401n;
+  assert.equal(7n * max, 2n ** 63n - 1n);
+  const group = makeGroup(names(7), Array(7).fill(String(max)));
+  await start(group, "huge", "T", { min: 0, max });
+  for (const result of results(await playOut(group))) {
+    assert.equal(result.total, 2n ** 63n - 1n);
+    assert.equal(result.average, `${max}.00`);
+  }
+  for (const [n, top] of [[7, max + 1n], [8, 2n ** 60n]]) {
+    const over = makeGroup(names(n), Array(n).fill("0"));
+    await start(over, "huge", "T", { min: 0, max: top });
+    for (const person of over.people) await turn(over, person);
+    refused(await turn(over, over.people[0]), "too-big");
+  }
+});
+
+test("a group of 2 is refused at the commit, and so is a group of 21", async () => {
+  for (const n of [2, 21]) {
+    const group = makeGroup(names(n), Array(n).fill(0));
+    await start(group, "size", "P", { labels: ["yes", "no"] });
+    for (const person of group.people) assert.match((await turn(group, person)).next, /\.K\./);
+    refused(await turn(group, group.people[0]), "group-size");
+  }
+});

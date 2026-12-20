@@ -97,6 +97,184 @@ async function pairKey(jwk, mine, other) {
 
 const listHash = async (members) => toB64((await hashOf(memberFields(members))).slice(0, 16));
 
+const WHOLE = /^(0|[1-9]\d*)$/;
+const KINDS = { S: "start", K: "key", C: "commit", R: "reveal" };
+const BROKEN = { code: "broken", text: "Part of this chat could not be read; paste it again." };
+const utf8 = (text) => new TextEncoder().encode(text);
+const slot = (s, field) => `bu:${s.sid}:${s.name}:${field}`;
+const named = (codes, name) => codes.find((c) => c.name === name);
+const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
+const labelsOf = (b64) => JSON.parse(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
+const nameOf = (raw) => new RegExp(`^${NAME}$`, "u").exec(raw.normalize("NFC"))?.[0] ??
+  refuse("bad-name", "A name is 1 to 20 letters, digits or dashes, with no spaces.");
+// why: in each pair one member adds the mask and the other subtracts it, so in the sum of all
+// masked vectors every mask cancels and only the sum of the answers is left
+const addVectors = (a, b, sign) => a.map((x, i) => BigInt.asUintN(64, x + sign * b[i]));
+
+function jobOf([kind, ...rest]) {
+  const [min, max] = rest.map((x) => (WHOLE.test(x) ? BigInt(x) : -1n));
+  if (kind === "T" && rest.length === 2 && min >= 0n && min <= max) return { kind, min, max };
+  const labels = /^[PB]$/.test(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
+  if (Array.isArray(labels) && labels.length >= 2 && labels.length <= 20) return { kind, labels };
+  refuse("bad-start", "The start code is not valid; check the job, the options or the range.");
+}
+
+async function makeStart(word, name, job, options) {
+  const labels = toB64(utf8(JSON.stringify(options.labels)));
+  const fields = job === "T" ? [job, `${options.min}`, `${options.max}`] : [job, labels];
+  const words = "A session word is 1 to 20 small letters, digits or dashes.";
+  if (!/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
+  jobOf(fields);
+  const tail = toB64(crypto.getRandomValues(new Uint8Array(12))).replace(/[+/]/g, "");
+  return { next: await makeCode(`${word}-${tail.slice(0, 4)}`, nameOf(name), "S", fields) };
+}
+
+function sessionOf(codes, sid) {
+  const own = codes.filter((c) => c.sid === sid);
+  const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
+  if (two) refuse("twice", `${two.name} posted two ${KINDS[two.kind]} codes; start a new session.`);
+  const all = (kind) => own.filter((c) => c.kind === kind);
+  return { sid, start: all("S")[0], keys: all("K"), commits: all("C"), reveals: all("R") };
+}
+
+// why: a chat only grows, so every paste holds the same first keys in the same order; the
+// first C says how many of them are members and its list hash says which, so the member list
+// is fixed before anyone reveals and a key posted later changes nothing
+const membersOf = (s) => s.keys.slice(0, s.commits[0]?.fields[0] ?? s.keys.length);
+
+// why: "the last start code" alone would let a second session, or a prank start code, strand
+// anyone still finishing the first; so the newest session I hold a key or an R for comes first.
+// The R is deleted when its result is shown, so everyone sees the result before a newer S counts
+function currentSid(codes, name, store) {
+  const sids = codes.filter((c) => c.kind === "S").map((c) => c.sid);
+  const midway = (sid) => store.keys().some((k) => k.startsWith(slot({ sid, name }, "")));
+  return sids.findLast(midway) ?? sids.at(-1) ??
+    refuse("no-start", "There is no start code in the chat; start a session or paste the chat.");
+}
+
+function vectorOf(job, answer) {
+  const value = WHOLE.test(answer) ? BigInt(answer) : -1n;
+  const [low, high] = job.labels ? [0n, BigInt(job.labels.length - 1)] : [job.min, job.max];
+  if (value < low || value > high) refuse("bad-answer", `Your answer must be ${low} to ${high}.`);
+  return job.labels ? job.labels.map((_, i) => BigInt(BigInt(i) === value)) : [value];
+}
+
+async function masksOf(key, context, size) {
+  const mac = (_, i) => crypto.subtle.sign("HMAC", key, utf8(JSON.stringify([...context, `${i}`])));
+  const macs = await Promise.all(Array.from({ length: size }, mac));
+  return macs.map((bytes) => new DataView(bytes).getBigUint64(0));
+}
+
+// why: the C fixes each masked vector before anyone reveals, so nobody can change their answer
+// after seeing others; the random salt stops anyone testing every possible answer against a C
+const commitOf = async ({ sid, name, fields: [masked, salt] }) =>
+  toB64((await hashOf([sid, name, "C", salt, masked])).slice(0, 16));
+
+// why 2^64: every value is a number mod 2^64, so a total is exact only while it stays below
+// 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools.
+// why the key goes at the C: the R is fixed then and needs no key; with the key gone nobody,
+// the owner included, can make a second answer for this session
+async function commit(s, me, keys) {
+  const n = s.members.length;
+  if (n < 3 || n > 20) refuse("group-size", `A session needs 3 to 20 people; this one has ${n}.`);
+  const big = "The top of the range is too big for this many people; use a smaller one.";
+  if (BigInt(n) * (s.job.max ?? 0n) >= 2n ** 63n) refuse("too-big", big);
+  let masked = vectorOf(s.job, me.answer);
+  for (const other of s.members.filter((m) => m.name !== s.name)) {
+    const pair = await pairKey(keys.jwk, { ...keys, name: s.name }, other);
+    const masks = await masksOf(pair, [s.sid, s.hash, s.job.kind], masked.length);
+    masked = addVectors(masked, masks, compareNames(s.name, other.name) < 0 ? 1n : -1n);
+  }
+  const fields = [masked.join("-"), toB64(crypto.getRandomValues(new Uint8Array(16)))];
+  const c = await makeCode(s.sid, s.name, "C", [`${n}`, s.hash, await commitOf({ ...s, fields })]);
+  s.store.set(slot(s, "r"), JSON.stringify([c, await makeCode(s.sid, s.name, "R", fields)]));
+  s.store.del(slot(s, "key"));
+  return c;
+}
+
+async function nextCode(s, me, done) {
+  const mine = (codes) => Boolean(named(codes, s.name));
+  const [key, saved] = [s.store.get(slot(s, "key")), s.store.get(slot(s, "r"))];
+  const late = "The member list of this session is fixed; join the next session.";
+  if (s.commits.length && !mine(s.members)) refuse("too-late", late);
+  if (!mine(s.keys) && !key) s.store.set(slot(s, "key"), JSON.stringify(await newKeys()));
+  if (!mine(s.keys)) return keyCode(s.sid, s.name, JSON.parse(s.store.get(slot(s, "key"))));
+  if (key) return me.ready ? commit(s, me, JSON.parse(key)) : null;
+  const lost = "This browser does not have your key or answer for this session; start a new one.";
+  if (!saved) return done ? null : refuse("lost", lost);
+  const [c, r] = JSON.parse(saved);
+  if (!mine(s.commits)) return c;
+  return missing(s.commits, s.members).length || mine(s.reveals) ? null : r;
+}
+
+async function resultOf(s) {
+  let sum = Array(s.job.labels?.length ?? 1).fill(0n);
+  for (const { name } of s.members) {
+    const [c, r] = [named(s.commits, name), named(s.reveals, name)];
+    const parts = r.fields[0].split("-");
+    const bad = parts.length !== sum.length || (await commitOf(r)) !== c.fields[2];
+    if (bad) refuse("changed", `${name}'s reveal does not match their commit; start again.`);
+    sum = addVectors(sum, parts.map(BigInt), 1n);
+  }
+  return summary(s, sum);
+}
+
+async function summary(s, sum) {
+  const n = BigInt(s.members.length);
+  const { kind, labels, min, max } = s.job;
+  const upTo = (i) => sum.slice(0, i + 1).reduce((a, b) => a + b);
+  const counted = sum.every((x) => x <= n) && upTo(sum.length - 1) === n;
+  const fits = labels ? counted : sum[0] >= n * min && sum[0] <= n * max;
+  if (!fits) refuse("bad-result", "This result is impossible, so someone gave a false answer.");
+  const all = [s.start, ...s.memberKs, ...s.commits, ...s.reveals].map((c) => c.text);
+  const fingerprint = toB64(await sha256(all.sort(compareNames).join("\n"))).slice(0, 10);
+  const cents = ((sum[0] * 200n) / n + 1n) / 2n;
+  const average = labels ? null : `${cents / 100n}.${`${cents % 100n}`.padStart(2, "0")}`;
+  const medianBand = kind === "B" ? labels.find((_, i) => upTo(i) >= (n + 1n) / 2n) : null;
+  const counts = labels ? sum.map(Number) : null;
+  return { job: s.job, total: labels ? null : sum[0], average, counts, medianBand, fingerprint };
+}
+
+async function readSession(chatText, name, store) {
+  const { codes, notes } = await readChat(chatText);
+  const s = { ...sessionOf(codes, currentSid(codes, name, store)), name, store, notes };
+  s.job = jobOf(s.start.fields);
+  s.memberKs = membersOf(s);
+  s.members = checkKeys(s.memberKs);
+  s.hash = await listHash(s.members);
+  const another = (c) => c.fields[0] !== `${s.members.length}` || c.fields[1] !== s.hash;
+  const other = s.commits.find(another);
+  if (other) refuse("member-list", `${other.name} committed to another member list; start again.`);
+  const others = codes.filter((c) => c.sid !== s.sid).length;
+  if (others) notes.push(`Codes from other sessions were left out: ${others}.`);
+  for (const { name: late } of s.keys.slice(s.memberKs.length)) {
+    notes.push(`${late}'s key came after the member list was fixed, so ${late} is not in it.`);
+  }
+  return s;
+}
+
+async function walk(chatText, me, store) {
+  const s = await readSession(chatText, nameOf(me.name), store);
+  const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];
+  const n = !s.commits.length ? 1 : uncommitted.length ? 2 : 3;
+  const done = n === 3 && !unrevealed.length;
+  const next = await nextCode(s, me, done);
+  const result = done ? await resultOf(s) : null;
+  if (result) store.del(slot(s, "r"));
+  const step = { n, of: 3, waitingFor: n < 3 ? uncommitted : unrevealed };
+  return { next, result, step, members: s.members.map((m) => m.name), notes: s.notes };
+}
+
+async function safely(work) {
+  const empty = { next: null, result: null, step: null, members: [], refusal: null, notes: [] };
+  const refused = ({ code, text }) => ({ refusal: text ? { code, text } : BROKEN });
+  return { ...empty, ...(await work().catch(refused)) };
+}
+
+const advance = (chatText, me, store) => safely(() => walk(chatText, me, store));
+const startCode = (word, name, job, options) => safely(() => makeStart(word, name, job, options));
+
 // Node tests load this same file the page loads as a classic script; only Node has `module`.
 if (typeof module !== "undefined") module.exports = { toB64, fromB64, hashOf, compareNames,
-  makeCode, readChat, canonical, checkKeys, newKeys, keyCode, pairKey, listHash };
+  makeCode, readChat, canonical, checkKeys, newKeys, keyCode, pairKey, listHash,
+  addVectors, advance, startCode };
