@@ -150,12 +150,20 @@ function jobOf([kind, ...rest]) {
   refuse("bad-start", "The start code is not valid; check the job, the options or the range.");
 }
 
+// why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below
+// 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools
+function checkTop(job, n) {
+  const text = `The top of the range is too big for ${n} people; use a smaller one.`;
+  if (BigInt(n) * (job.max ?? 0n) >= 2n ** 63n) refuse("too-big", text);
+}
+
 async function makeStart(word, name, job, options) {
   const labels = toB64(utf8(JSON.stringify(options.labels)));
   const fields = job === "T" ? [job, `${options.min}`, `${options.max}`] : [job, labels];
   const words = "A session word is 1 to 20 small letters, digits or dashes.";
   if (!/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
-  jobOf(fields);
+  // why 3: the smallest group, so a range too big for 3 people is too big for any group
+  checkTop(jobOf(fields), 3);
   const tail = toB64(crypto.getRandomValues(new Uint8Array(12))).replace(/[+/]/g, "");
   return { next: await makeCode(`${word}-${tail.slice(0, 4)}`, nameOf(name), "S", fields) };
 }
@@ -174,8 +182,9 @@ function sessionOf(codes, sid) {
 const membersOf = (s) => s.keys.slice(0, s.commits[0]?.fields[0] ?? s.keys.length);
 
 // why: "the last start code" alone would let a second session, or a prank start code, strand
-// anyone still finishing the first; so the newest session I hold a key or an R for comes first.
-// The R is deleted when its result is shown, so everyone sees the result before a newer S counts
+// anyone still finishing the first; so the newest session I hold a key or an R for comes first,
+// until I leave it. The R is deleted when its result is shown, so everyone sees the result
+// before a newer S counts
 function currentSid(codes, name, store) {
   const sids = codes.filter((c) => c.kind === "S").map((c) => c.sid);
   const midway = (sid) => store.keys().some((k) => k.startsWith(slot({ sid, name }, "")));
@@ -209,16 +218,13 @@ function checkPosted(s, keys) {
   if (keys.pub !== posted.pub || keys.rand !== posted.rand) refuse("other-key", text);
 }
 
-// why 2^64: every value is a number mod 2^64, so a total is exact only while it stays below
-// 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools.
 // why the key goes at the C: the R is fixed then and needs no key; with the key gone nobody,
 // the owner included, can make a second answer for this session
 async function commit(s, me, keys) {
   checkPosted(s, keys);
   const n = s.members.length;
   if (n < 3 || n > 20) refuse("group-size", `A session needs 3 to 20 people; this one has ${n}.`);
-  const big = "The top of the range is too big for this many people; use a smaller one.";
-  if (BigInt(n) * (s.job.max ?? 0n) >= 2n ** 63n) refuse("too-big", big);
+  checkTop(s.job, n);
   let masked = vectorOf(s.job, me.answer);
   for (const other of s.members.filter((m) => m.name !== s.name)) {
     const pair = await pairKey(keys.jwk, { ...keys, name: s.name }, other);
@@ -283,9 +289,16 @@ async function summary(s, sum) {
   return { job: s.job, total: labels ? null : sum[0], average, counts, medianBand, fingerprint };
 }
 
-async function readSession(chatText, name, store) {
-  const { codes, notes } = await readChat(chatText);
-  const s = { ...sessionOf(codes, currentSid(codes, name, store)), name, store, notes };
+// why: a session can stop for good (someone never reveals, or it was refused) while my saved key
+// or R keeps it current; leaving deletes them, so the newest start code counts again
+function leave(codes, name, store) {
+  const s = { sid: currentSid(codes, name, store), name };
+  store.del(slot(s, "key"));
+  store.del(slot(s, "r"));
+}
+
+async function readSession({ codes, notes }, name, store) {
+  const s ={ ...sessionOf(codes, currentSid(codes, name, store)), name, store, notes };
   s.job = jobOf(s.start.fields);
   s.memberKs = membersOf(s);
   s.members = checkKeys(s.memberKs);
@@ -302,7 +315,10 @@ async function readSession(chatText, name, store) {
 }
 
 async function walk(chatText, me, store) {
-  const s = await readSession(chatText, nameOf(me.name), store);
+  const name = nameOf(me.name);
+  const chat = await readChat(chatText);
+  if (me.leave === true) leave(chat.codes, name, store);
+  const s = await readSession(chat, name, store);
   const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];
   const n = !s.commits.length ? 1 : uncommitted.length ? 2 : 3;
   const done = n === 3 && !unrevealed.length;

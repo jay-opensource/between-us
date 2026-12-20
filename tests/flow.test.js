@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { advance, startCode, readChat } = require("../core.js");
+const { advance, startCode, readChat, makeCode } = require("../core.js");
 const { memoryStore, makeGroup, post, start, turn, playOut } = require("./test_group.js");
 
 const NAMES = ["ana", "ben", "cy", "dee", "eve", "José", "गौरव", "தமிழ்", "fay", "gus"];
@@ -176,9 +176,14 @@ test("a bad word, name, job, option list or range is refused", async () => {
     [["w", "ana", "T", { min: 0, max: 1.5 }], "bad-start"],
     [["w", "ana", "T", { min: 0, max: "nine" }], "bad-start"],
     [["w", "ana", "T", { min: "01", max: 9 }], "bad-start"],
+    [["w", "ana", "T", { min: 0, max: 3074457345618258603n }], "too-big"],
+    [["w", "ana", "T", { min: 0, max: 2n ** 64n }], "too-big"],
   ];
   for (const [args, code] of cases) refused(await startCode(...args), code);
   assert.equal((await startCode("w", "ana", "T", { min: 5, max: 5 })).refusal, null);
+  const top = 3074457345618258602n;
+  assert.equal(3n * top, 2n ** 63n - 2n);
+  assert.equal((await startCode("w", "ana", "T", { min: 0, max: top })).refusal, null);
 });
 
 test("a bad name, no start code and an answer outside the range are refused", async () => {
@@ -344,4 +349,43 @@ test("two tabs sharing one store that press Next at the same moment show the sam
   assert.equal(tabs[0].next, tabs[1].next);
   post(group, "ana", tabs[0].next);
   for (const result of results(await playOut(group))) assert.equal(result.total, 60n);
+});
+
+// Ways a session stops for good: each posts the first start code and leaves ana, ben and cy
+// holding a key or an R for it.
+const STUCK = {
+  "dee commits and never reveals": async (group) => {
+    await start(group, "first", "T", { min: 0, max: 9 });
+    for (let i = 0; i < 2; i++) for (const person of group.people) await turn(group, person);
+    for (const person of group.people.slice(0, 3)) await turn(group, person);
+  },
+  "a stranger's key is refused": async (group) => {
+    const sid = (await readChat(await start(group, "first", "T", { min: 0, max: 9 }))).codes[0].sid;
+    for (const person of group.people.slice(0, 3)) await turn(group, person);
+    const top = Buffer.alloc(32, 0xff).toString("base64").replace(/=+$/, "");
+    const rand = Buffer.alloc(16, 1).toString("base64").replace(/=+$/, "");
+    post(group, "eve", await makeCode(sid, "eve", "K", [top, rand]));
+  },
+  "a start code's range is too big": async (group) => {
+    post(group, "eve", await makeCode("first-abcd", "eve", "S", ["T", "0", `${2n ** 62n}`]));
+    for (let i = 0; i < 2; i++) for (const person of group.people) await turn(group, person);
+  },
+};
+
+test("a member can leave a session that cannot finish; the newest start code then counts", async () => {
+  for (const [what, stick] of Object.entries(STUCK)) {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [1, 2, 3, 4]);
+    await stick(group);
+    const again = (await startCode("again", "ana", "T", { min: 0, max: 9 })).next;
+    post(group, "ana", again);
+    const sid = again.split(".")[1];
+    const three = { ...group, people: group.people.slice(0, 3) };
+    for (const person of three.people) {
+      assert.equal((await advance(three.chat, person, person.store)).next, null, what);
+      const out = await turn(three, { ...person, leave: true });
+      assert.match(out.next ?? "", new RegExp(`^BU1\\.${sid}\\.${person.name}\\.K\\.`), what);
+      assert.deepEqual(person.store.keys(), [`bu:${sid}:${person.name}:key`], what);
+    }
+    for (const result of results(await playOut(three))) assert.equal(result.total, 6n, what);
+  }
 });
