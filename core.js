@@ -135,9 +135,38 @@ const utf8 = (text) => new TextEncoder().encode(text);
 const slot = (s, field) => `bu:${s.sid}:${s.name}:${field}`;
 const named = (codes, name) => codes.find((c) => c.name === name);
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
-const labelsOf = (b64) => JSON.parse(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
-const nameOf = (raw) => TYPED.exec(raw.normalize("NFC"))?.[0] ?? refuse("bad-name",
-  "A name is 1 to 20 letters, digits or dashes, with no spaces or hidden characters.");
+// why: chat and store text can be anything; what is not JSON comes back undefined, for the
+// caller to refuse in its own words
+function jsonOf(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+const labelsOf = (b64) => jsonOf(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
+
+function nameOf(raw) {
+  const name = typeof raw === "string" ? raw.normalize("NFC") : "";
+  const text = "A name is 1 to 20 letters, digits or dashes, with no spaces or hidden characters.";
+  return TYPED.test(name) ? name : refuse("bad-name", text);
+}
+
+// why: the store lives outside this file and can be changed by hand, so a saved value is checked
+// as it is read: a damaged one is one plain refusal, not an error deep in a later step
+function saved(s, field, valid) {
+  const text = s.store.get(slot(s, field));
+  if (text === null) return null;
+  const value = jsonOf(text);
+  const damaged = "The saved data for this session is damaged; press Forget everything.";
+  return valid(value) ? value : refuse("damaged", damaged);
+}
+
+const isKeys = (v) => typeof v?.jwk?.d === "string" && canonical(fromB64(v.pub)) &&
+  fromB64(v.rand)?.length === 16;
+const isCodes = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string");
+
 // why: in each pair one member adds the mask and the other subtracts it, so in the sum of all
 // masked vectors every mask cancels and only the sum of the answers is left
 const addVectors = (a, b, sign) => a.map((x, i) => BigInt.asUintN(64, x + sign * b[i]));
@@ -145,9 +174,9 @@ const addVectors = (a, b, sign) => a.map((x, i) => BigInt.asUintN(64, x + sign *
 function jobOf([kind, ...rest]) {
   const [min, max] = rest.map((x) => (WHOLE.test(x) ? BigInt(x) : -1n));
   if (kind === "T" && rest.length === 2 && min >= 0n && min <= max) return { kind, min, max };
-  const labels = /^[PB]$/.test(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
+  const labels = ["P", "B"].includes(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
   if (Array.isArray(labels) && labels.length >= 2 && labels.length <= 20) return { kind, labels };
-  refuse("bad-start", "The start code is not valid; check the job, the options or the range.");
+  return null;
 }
 
 // why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below
@@ -158,12 +187,13 @@ function checkTop(job, n) {
 }
 
 async function makeStart(word, name, job, options) {
-  const labels = toB64(utf8(JSON.stringify(options.labels)));
-  const fields = job === "T" ? [job, `${options.min}`, `${options.max}`] : [job, labels];
+  const labels = toB64(utf8(JSON.stringify(options?.labels)));
+  const fields = job === "T" ? [job, `${options?.min}`, `${options?.max}`] : [job, labels];
   const words = "A session word is 1 to 20 small letters, digits or dashes.";
-  if (!/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
+  if (typeof word !== "string" || !/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
+  const bad = "The start code is not valid; check the job, the options or the range.";
   // why 3: the smallest group, so a range too big for 3 people is too big for any group
-  checkTop(jobOf(fields), 3);
+  checkTop(jobOf(fields) ?? refuse("bad-start", bad), 3);
   const tail = toB64(crypto.getRandomValues(new Uint8Array(12))).replace(/[+/]/g, "");
   return { next: await makeCode(`${word}-${tail.slice(0, 4)}`, nameOf(name), "S", fields) };
 }
@@ -244,31 +274,42 @@ async function keysFor(s) {
   // why: two tabs sharing one store can both find no key and make one; the store is read again
   // after the slow making, so the first key written is kept and both tabs show its K
   if (s.store.get(field) === null) s.store.set(field, made);
-  return JSON.parse(s.store.get(field));
+  return saved(s, "key", isKeys);
 }
 
 async function nextCode(s, me, done) {
   const mine = (codes) => Boolean(named(codes, s.name));
-  const [key, saved] = [s.store.get(slot(s, "key")), s.store.get(slot(s, "r"))];
   const late = "The member list of this session is fixed; join the next session.";
   if (s.commits.length && !mine(s.members)) refuse("too-late", late);
   if (!mine(s.keys)) return keyCode(s.sid, s.name, await keysFor(s));
-  if (key) return me.ready ? commit(s, me, JSON.parse(key)) : null;
+  const keys = saved(s, "key", isKeys);
+  if (keys) return me.ready ? commit(s, me, keys) : null;
+  const codes = saved(s, "r", isCodes);
   const lost = "This browser does not have your key or answer for this session; start a new one.";
-  if (!saved) return done ? null : refuse("lost", lost);
-  const [c, r] = JSON.parse(saved);
+  if (!codes) return done ? null : refuse("lost", lost);
+  const [c, r] = codes;
   if (!mine(s.commits)) return c;
   return missing(s.commits, s.members).length || mine(s.reveals) ? null : r;
+}
+
+// why: one person makes both their C and their R, so an R can match its C and still not hold the
+// numbers the job needs; each is written as the code writes it, a whole number below 2^64
+function maskedOf(r, size) {
+  const parts = r.fields.length === 2 ? r.fields[0].split("-") : [];
+  const fits = (part) => WHOLE.test(part) && BigInt(part) < 2n ** 64n;
+  const text = `${r.name}'s reveal does not hold the numbers this session needs; start again.`;
+  if (parts.length !== size || !parts.every(fits)) refuse("bad-reveal", text);
+  return parts.map(BigInt);
 }
 
 async function resultOf(s) {
   let sum = Array(s.job.labels?.length ?? 1).fill(0n);
   for (const { name } of s.members) {
     const [c, r] = [named(s.commits, name), named(s.reveals, name)];
-    const parts = r.fields[0].split("-");
-    const bad = parts.length !== sum.length || (await commitOf(r)) !== c.fields[2];
-    if (bad) refuse("changed", `${name}'s reveal does not match their commit; start again.`);
-    sum = addVectors(sum, parts.map(BigInt), 1n);
+    const masked = maskedOf(r, sum.length);
+    const changed = `${name}'s reveal does not match their commit; start again.`;
+    if ((await commitOf(r)) !== c.fields[2]) refuse("changed", changed);
+    sum = addVectors(sum, masked, 1n);
   }
   return summary(s, sum);
 }
@@ -300,8 +341,9 @@ function leave(codes, name, store) {
 }
 
 async function readSession({ codes, notes }, name, store) {
-  const s ={ ...sessionOf(codes, currentSid(codes, name, store)), name, store, notes };
-  s.job = jobOf(s.start.fields);
+  const s = { ...sessionOf(codes, currentSid(codes, name, store)), name, store, notes };
+  const bad = `The start code from ${s.start.name} is not valid; start a new session.`;
+  s.job = jobOf(s.start.fields) ?? refuse("bad-start", bad);
   s.memberKs = membersOf(s);
   s.members = checkKeys(s.memberKs);
   s.hash = await listHash(s.members);
@@ -326,8 +368,9 @@ function noteLeftOut(s, codes) {
 }
 
 async function walk(chatText, me, store) {
-  const name = nameOf(me.name);
-  const chat = await readChat(chatText);
+  const name = nameOf(me?.name);
+  // a chat that is not text holds no codes, so it gets the plain "no start code" refusal
+  const chat = await readChat(typeof chatText === "string" ? chatText : "");
   if (me.leave === true) leave(chat.codes, name, store);
   const s = await readSession(chat, name, store);
   const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];

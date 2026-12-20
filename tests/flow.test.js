@@ -232,11 +232,9 @@ test("nothing raw escapes advance: an unexpected error is one plain refusal", as
   await start(group, "odd", "T", { min: 0, max: 9 });
   const broken = { keys() { throw new Error("SecurityError: storage is disabled"); } };
   const me = { name: "ana", answer: 1, ready: true };
-  const outs = [await advance(group.chat, me, broken), await advance(null, me, memoryStore())];
-  for (const out of outs) {
-    refused(out, "broken");
-    assert.deepEqual(Object.keys(out), ["next", "result", "step", "members", "refusal", "notes"]);
-  }
+  const out = await advance(group.chat, me, broken);
+  refused(out, "broken");
+  assert.deepEqual(Object.keys(out), ["next", "result", "step", "members", "refusal", "notes"]);
 });
 
 test("pressing Next twice gives the same K, the same C and the same R", async () => {
@@ -387,5 +385,43 @@ test("a member can leave a session that cannot finish; the newest start code the
       assert.deepEqual(person.store.keys(), [`bu:${sid}:${person.name}:key`], what);
     }
     for (const result of results(await playOut(three))) assert.equal(result.total, 6n, what);
+  }
+});
+
+test("a missing or wrong-typed name, chat, word or options gets its own refusal", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "typed", "T", { min: 0, max: 9 });
+  for (const me of [null, undefined, "ana", {}, { name: 5 }, { name: ["ana"] }]) {
+    refused(await advance(group.chat, me, memoryStore()), "bad-name");
+    refused(await startCode("w", me?.name, "T", { min: 0, max: 9 }), "bad-name");
+  }
+  for (const chat of [null, undefined, 5, ["BU1"]]) {
+    refused(await advance(chat, { name: "ana" }, memoryStore()), "no-start");
+  }
+  for (const word of [null, undefined, 7]) {
+    refused(await startCode(word, "ana", "T", { min: 0, max: 9 }), "bad-word");
+  }
+  for (const options of [null, undefined]) {
+    for (const job of ["T", "P", "B"]) refused(await startCode("w", "ana", job, options), "bad-start");
+  }
+  refused(await startCode("w", "ana", ["P"], { labels: ["a", "b"] }), "bad-start");
+});
+
+test("a damaged saved value is refused: press Forget everything", async () => {
+  const cases = [
+    [0, "key", "{bad"], [0, "key", "{}"], [0, "key", ""],
+    [1, "key", "{bad"], [1, "key", "{}"], [1, "key", "null"],
+    [2, "r", "{bad"], [2, "r", "{}"], [2, "r", "[1,2]"],
+  ];
+  for (const [rounds, field, value] of cases) {
+    const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+    await start(group, "saved", "T", { min: 0, max: 9 });
+    for (let i = 0; i < rounds; i++) for (const person of group.people) await turn(group, person);
+    const [ana] = group.people;
+    ana.store.set(`bu:${sidOf(group)}:ana:${field}`, value);
+    const out = await advance(group.chat, ana, ana.store);
+    refused(out, "damaged");
+    const text = "The saved data for this session is damaged; press Forget everything.";
+    assert.equal(out.refusal.text, text, `${field} ${value}`);
   }
 });

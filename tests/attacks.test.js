@@ -254,3 +254,43 @@ test("eve, not a member, posts a C and an R: both left out with a note; fingerpr
     assert.equal(out.notes.filter((note) => /\beve\b/.test(note)).length, 2, out.notes.join(" | "));
   }
 });
+
+test("dee's R matches her C but holds no numbers, or has no fields: refused, naming her", async () => {
+  const salt = b64(Buffer.alloc(16, 5));
+  const forged = {
+    "not numbers": (sid, c) => [[...c.fields.slice(0, 2), commitOf(sid, "dee", salt, "abc")],
+      ["abc", salt]],
+    "no fields": (sid, c) => [c.fields, []],
+  };
+  for (const [what, fieldsOf] of Object.entries(forged)) {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    const edit = async (person, code) => {
+      if (person.name !== "dee" || !/\.[CR]\./.test(code)) return [code];
+      const { sid, c } = await deeHolds(group);
+      const [cFields, rFields] = fieldsOf(sid, c);
+      const kind = code.includes(".R.") ? "R" : "C";
+      return [await makeCode(sid, "dee", kind, kind === "R" ? rFields : cFields)];
+    };
+    for (let i = 0; i < 3; i++) await round(group, edit);
+    const outs = await everyone(group);
+    assert.ok(outs.every((out) => out.refusal?.code === "bad-reveal"), what);
+    refusedNaming(outs, "bad-reveal", "dee");
+  }
+});
+
+// eve hand-makes a start code with these labels (base64 of the text) and posts it
+const LABELS = [
+  ["not JSON", "not json"],
+  ["cut JSON", "[\"a\","],
+];
+
+test("a start code whose labels are not valid is refused, naming its poster", async () => {
+  for (const [what, text] of LABELS) {
+    const labels = b64(Buffer.from(text, "utf8"));
+    const chat = `eve: ${await makeCode("vote-abcd", "eve", "S", ["P", labels])}`;
+    const out = await advance(chat, { name: "ana", answer: 0, ready: true }, memoryStore());
+    assert.equal(out.refusal?.code, "bad-start", what);
+    refusedNaming([out], "bad-start", "eve");
+  }
+});
