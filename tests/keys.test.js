@@ -153,6 +153,14 @@ test("the session check refuses copied, second and bad keys, naming the poster",
   }
 });
 
+test("a look-alike name holding a hidden character is not read as a second member", async () => {
+  const ana = await member("ana");
+  for (const name of ["ana\uFE0F", "ana\u034F", "\u3164"]) {
+    const fake = await member(name);
+    assert.deepEqual(checkKeys(await keyCodes([ana.code, fake.code])), [shown(ana)], name);
+  }
+});
+
 test("the pair key matches Node's own SHA-256 and HMAC on the RFC 7748 6.1 secret", async () => {
   const jwk = await subtle.exportKey("jwk", await privateKey(DH.a, true));
   const mine = { name: "ben", pub: toB64(hex(DH.A)), rand: "AAAAAAAAAAAAAAAAAAAAAA" };

@@ -155,6 +155,28 @@ test("a damaged code with a word after it is still a note naming its poster", as
   }
 });
 
+test("a code whose name holds a hidden character is left out, with a note showing it", async () => {
+  const A = await keyOf("ana", 1);
+  const hidden = [
+    ["ana\uFE0F", "ana<U+FE0F>"],
+    ["ana\u034F", "ana<U+034F>"],
+    ["\u3164", "<U+3164>"],
+    ["an\u200Ba", "an<U+200B>a"],
+    ["ana\u{E0100}", "ana<U+E0100>"],
+  ];
+  for (const [name, shown] of hidden) {
+    const fake = await keyOf(name, 2);
+    const damaged = fake.slice(0, -1) + (fake.endsWith("Q") ? "R" : "Q");
+    for (const code of [fake, damaged]) {
+      const { codes, notes } = await readChat(`${A}\n${code}`);
+      assert.deepEqual(codes.map((c) => c.text), [A], shown);
+      assert.equal(notes.length, 1, shown);
+      assert.ok(notes[0].includes(shown), notes[0]);
+      assert.doesNotMatch(notes[0], /\p{Default_Ignorable_Code_Point}/u);
+    }
+  }
+});
+
 test("empty text, text without codes and codes of unknown kinds give nothing", async () => {
   const unknownKind = (await keyOf("ana", 1)).replace(".K.", ".X.");
   for (const chat of ["", "hello\nBU1 is a prefix. BU1.x.y", "BU1..ana.K.abcdef", unknownKind]) {

@@ -3,7 +3,12 @@ const P = 2n ** 255n - 19n;
 const X25519 = { name: "X25519" };
 const B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2,3})?$/;
 const SID = String.raw`[a-z0-9-]{1,20}-[A-Za-z0-9]{4}`;
-const NAME = String.raw`[\p{L}\p{M}\p{N}-]{1,20}`;
+// why: a hidden character (U+FE0F, U+034F, U+3164 ...) makes a name look like another, or blank.
+// The reader still finds names holding one, so it can leave the code out with a note, not
+// in silence; a typed name may not hold one at all
+const HIDDEN = /\p{Default_Ignorable_Code_Point}/u;
+const NAME = String.raw`[\p{L}\p{M}\p{N}\p{Default_Ignorable_Code_Point}-]{1,20}`;
+const TYPED = new RegExp(`^(?!.*${HIDDEN.source})${NAME}$`, "u");
 // why: at most 4 fields, so a long hostile paste is searched in linear time, not quadratic
 const TAIL = String.raw`((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})`;
 const CODE = new RegExp(String.raw`BU1\.(${SID})\.(${NAME})\.([SKCR])${TAIL}`, "u");
@@ -42,6 +47,7 @@ async function makeCode(sid, name, kind, fields) {
 // start of the match whose check is right, and a code damaged in copying has none
 async function codeIn(text) {
   const [, sid, name, kind, rest, check] = CODE.exec(text);
+  if (HIDDEN.test(name)) return null;
   const parts = [...rest.split(".").slice(1), check];
   for (let n = parts.length - 1; n >= 0; n--) {
     const fields = parts.slice(0, n);
@@ -51,7 +57,15 @@ async function codeIn(text) {
   return null;
 }
 
-const leftOutNote = (name) => `A code from ${name} is damaged or cut; ask them to post it again.`;
+const codePoint = (c) => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`;
+
+// why: the note shows each hidden character as its code point, so it never prints a name that
+// looks like a member's, or a blank one
+function leftOutNote(name) {
+  const shown = name.replace(new RegExp(HIDDEN, "gu"), codePoint);
+  if (shown !== name) return `A code from ${shown} was left out: its name has hidden characters.`;
+  return `A code from ${name} is damaged or cut; ask them to post it again.`;
+}
 
 async function readChat(chat) {
   const found = chat.normalize("NFC").replace(/\r\n/g, "\n").match(new RegExp(CODE, "gu"));
@@ -122,8 +136,8 @@ const slot = (s, field) => `bu:${s.sid}:${s.name}:${field}`;
 const named = (codes, name) => codes.find((c) => c.name === name);
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
 const labelsOf = (b64) => JSON.parse(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
-const nameOf = (raw) => new RegExp(`^${NAME}$`, "u").exec(raw.normalize("NFC"))?.[0] ??
-  refuse("bad-name", "A name is 1 to 20 letters, digits or dashes, with no spaces.");
+const nameOf = (raw) => TYPED.exec(raw.normalize("NFC"))?.[0] ?? refuse("bad-name",
+  "A name is 1 to 20 letters, digits or dashes, with no spaces or hidden characters.");
 // why: in each pair one member adds the mask and the other subtracts it, so in the sum of all
 // masked vectors every mask cancels and only the sum of the answers is left
 const addVectors = (a, b, sign) => a.map((x, i) => BigInt.asUintN(64, x + sign * b[i]));

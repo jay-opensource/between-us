@@ -200,6 +200,15 @@ test("a bad name, no start code and an answer outside the range are refused", as
   assert.deepEqual([waiting.next, waiting.refusal, waiting.step.n], [null, null, 2]);
 });
 
+test("a name with a hidden character is refused wherever it is typed", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "hidden", "T", { min: 0, max: 9 });
+  for (const name of ["ana\uFE0F", "ana\u034F", "\u3164", "an\u200Ba", "\u{E0100}ana"]) {
+    refused(await startCode("w", name, "T", { min: 0, max: 9 }), "bad-name");
+    refused(await advance(group.chat, { name, answer: 1, ready: true }, memoryStore()), "bad-name");
+  }
+});
+
 test("a group that types a word straight after every code still finishes", async () => {
   const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
   const opening = await startCode("pay", "ana", "T", { min: 0, max: 100000 });

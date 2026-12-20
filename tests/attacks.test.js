@@ -97,6 +97,19 @@ test("eve posts a key after the first commit: a note, and the result is still ri
   assert.equal(late.refusal.code, "too-late");
 });
 
+test("eve posts a K as ana with a hidden character: left out with a note, result right", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  const sid = (await parse(group.chat)).sid;
+  post(group, "eve", await keyCode(sid, "ana\uFE0F", await newKeys()));
+  const outs = await playOut(group);
+  for (const out of outs.values()) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+    assert.deepEqual(out.members, ["ana", "ben", "cy", "dee"]);
+    assert.ok(out.notes.some((note) => note.includes("ana<U+FE0F>")), out.notes.join(" | "));
+  }
+});
+
 test("a commit for another member count or list hash is refused, naming its poster", async () => {
   const cases = [
     ["ben", (fields) => [String(Number(fields[0]) - 1), fields[1], fields[2]]],
