@@ -46,18 +46,17 @@ const named = (list, name) => list.find((item) => item.name === name);
 
 // why: the check only catches a code damaged in copying; anyone can recompute it, so it says
 // nothing about who wrote the code
-async function makeCode(sid, name, kind, fields) {
-  const body = ["BU1", sid, name, kind, ...fields].join(".").normalize("NFC");
-  return `${body}.${toB64(await sha256(body)).slice(0, 6)}`;
-}
+const withCheck = async (body) => `${body}.${toB64(await sha256(body)).slice(0, 6)}`;
+const makeCode = (sid, name, kind, fields) =>
+  withCheck(["BU1", sid, name, kind, ...fields].join(".").normalize("NFC"));
 
 // why: a word typed straight after a code (".Thanks") reads as one more field, so the check is
 // looked for one part too far; the check covers the code alone, so the code is the longest
 // start of the match whose check is right, and a code damaged in copying has none
 async function codeIn(text) {
   const [, sid, name, kind, rest, check] = CODE.exec(text);
-  const parts = [...rest.split(".").slice(1), check];
   if (HIDDEN.test(name)) return null;
+  const parts = [...rest.split(".").slice(1), check];
   for (let n = parts.length - 1; n >= 0; n--) {
     const code = await makeCode(sid, name, kind, parts.slice(0, n));
     if (text.startsWith(code)) return { text: code, sid, name, kind, fields: parts.slice(0, n) };
