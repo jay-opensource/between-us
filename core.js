@@ -27,7 +27,7 @@ const hashOf = (fields) => sha256(JSON.stringify(fields));
 const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 // why: hashes list names in UTF-8 byte order, as Python sorts them; JS "<" compares UTF-16
 // units, which puts characters outside the BMP in another order
-const nameKey = (name) => hexOf(new TextEncoder().encode(name));
+const nameKey = (name) => String.fromCharCode(...new TextEncoder().encode(name));
 const compareNames = (a, b) => (nameKey(a) > nameKey(b)) - (nameKey(a) < nameKey(b));
 
 // why: the check only catches a code damaged in copying; anyone can recompute it, so it says
