@@ -2,10 +2,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { toB64, fromB64, hashOf, compareNames } = require("../core.js");
+const { toB64, fromB64, hashOf, compareNames, makeCode, readChat } = require("../core.js");
 
 const sha = (text) => createHash("sha256").update(text, "utf8").digest();
 const bytes = (n, seed) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 101) % 256);
+const sid = "team-pay-Ab3x";
+const keyOf = (name, seed) => makeCode(sid, name, "K", [toB64(bytes(32, seed)), toB64(bytes(16, seed))]);
+const texts = async (chat) => (await readChat(chat)).codes.map((c) => c.text);
 
 test("base64 without padding matches Node's encoder and decodes back, for 0 to 40 bytes", () => {
   for (let n = 0; n <= 40; n++) {
@@ -40,4 +43,82 @@ test("names compare in UTF-8 byte order, not in JS string order", () => {
   const names = ["ben", astral, "ana", "José", bmp, "गौरव", "an", "தமிழ்", "Ana"];
   const byBytes = [...names].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
   assert.deepEqual([...names].sort(compareNames), byBytes);
+});
+
+test("a code is BU1, sid, name, kind and fields, then 6 base64 characters of SHA-256", async () => {
+  const code = await makeCode(sid, "ana", "R", ["12-0-18446744073709551615", "AAAA"]);
+  const body = "BU1.team-pay-Ab3x.ana.R.12-0-18446744073709551615.AAAA";
+  assert.equal(code, `${body}.${sha(body).toString("base64").slice(0, 6)}`);
+  assert.equal(await makeCode(sid, "Jose\u0301", "K", []), await makeCode(sid, "Jos\u00e9", "K", []));
+});
+
+test("reading a code gives back its parts", async () => {
+  const code = await makeCode(sid, "ana", "S", ["T", toB64(bytes(40, 1)), "0", "100"]);
+  const { codes, notes } = await readChat(`ana: ${code}`);
+  const parts = { text: code, sid, name: "ana", kind: "S" };
+  assert.deepEqual(codes, [{ ...parts, fields: ["T", toB64(bytes(40, 1)), "0", "100"] }]);
+  assert.deepEqual(notes, []);
+});
+
+test("pasted chats give exactly the codes in them, in chat order, each once", async () => {
+  const [A, B, C] = [await keyOf("ana", 1), await keyOf("ben", 2), await keyOf("cy", 3)];
+  const whatsApp = [
+    `[20/12/2026, 14:03:11] ana: ${A}`,
+    `[20/12/2026, 14:03:40] ben: ${B}`,
+    `[20/12/2026, 14:04:02] cy: ${C}`,
+  ];
+  const cases = [
+    ["WhatsApp", whatsApp.join("\n"), [A, B, C]],
+    ["Slack", `ana  2:03 PM\n${A}\nben  2:04 PM\n${B}\ncy  2:05 PM\n${C}\n`, [A, B, C]],
+    ["quoted reply", `${whatsApp[0]}\n[20/12/2026, 14:05:00] ben: > ${A}\nmine: ${B}`, [A, B]],
+    ["punctuation", `ana: here it is: ${A}.\nben: ${B}, thanks\ncy: (${C})`, [A, B, C]],
+    ["CRLF", whatsApp.join("\r\n") + "\r\n", [A, B, C]],
+    ["two pastes of one code", `${A}\n${A}\n${B}\n${A}`, [A, B]],
+  ];
+  for (const [name, chat, expected] of cases) {
+    assert.deepEqual(await texts(chat), expected, name);
+    assert.deepEqual((await readChat(chat)).notes, [], name);
+  }
+});
+
+test("names in other scripts are read, also from a chat converted to NFD", async () => {
+  const names = ["Jos\u00e9", "गौरव", "தமிழ்"];
+  const made = [await keyOf(names[0], 4), await keyOf(names[1], 5), await keyOf(names[2], 6)];
+  const chat = names.map((name, i) => `[20/12/2026, 14:0${i}:00] ${name}: ${made[i]}`).join("\n");
+  assert.notEqual(chat.normalize("NFD"), chat);
+  const { codes, notes } = await readChat(chat.normalize("NFD"));
+  assert.deepEqual(codes.map((c) => c.text), made);
+  assert.deepEqual(codes.map((c) => c.name), names);
+  assert.deepEqual(notes, []);
+});
+
+test("a changed character or a code cut over two lines is a note naming the poster", async () => {
+  const A = await keyOf("ana", 1);
+  const at = A.indexOf(".K.") + 13;
+  const changed = A.slice(0, at) + (A[at] === "Q" ? "R" : "Q") + A.slice(at + 1);
+  const cut = A.slice(0, at) + "\n" + A.slice(at);
+  for (const chat of [`ana: ${changed}`, `ana: ${cut}`, `ana: ${cut.replace("\n", "\r\n")}`]) {
+    const { codes, notes } = await readChat(chat);
+    assert.deepEqual(codes, []);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /\bana\b/);
+  }
+});
+
+test("empty text, text without codes and codes of unknown kinds give nothing", async () => {
+  const unknownKind = (await keyOf("ana", 1)).replace(".K.", ".X.");
+  for (const chat of ["", "hello\nBU1 is a prefix. BU1.x.y", "BU1..ana.K.abcdef", unknownKind]) {
+    assert.deepEqual(await readChat(chat), { codes: [], notes: [] });
+  }
+});
+
+test("a long hostile paste and a long chat are read quickly", async () => {
+  const A = await keyOf("ana", 1);
+  const hostile = "BU1.word-Ab12.ana.K.".repeat(50000) + `\n${A}`;
+  const lines = Array.from({ length: 20000 }, (_, i) => `[20/12/2026, 14:03:11] ben: lunch at ${i}?`);
+  for (const chat of [hostile, `${lines.join("\n")}\nana: ${A}`]) {
+    const start = Date.now();
+    assert.deepEqual(await texts(chat), [A]);
+    assert.ok(Date.now() - start < 5000, `took ${Date.now() - start} ms`);
+  }
 });
