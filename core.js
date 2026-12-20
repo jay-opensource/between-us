@@ -280,7 +280,9 @@ async function summary(s, sum) {
   const counted = sum.every((x) => x <= n) && upTo(sum.length - 1) === n;
   const fits = labels ? counted : sum[0] >= n * min && sum[0] <= n * max;
   if (!fits) refuse("bad-result", "This result is impossible, so someone gave a false answer.");
-  const all = [s.start, ...s.memberKs, ...s.commits, ...s.reveals].map((c) => c.text);
+  // why members only: a code anyone else adds after one member's result must not change it
+  const own = (codes) => s.members.map((m) => named(codes, m.name));
+  const all = [s.start, ...own(s.keys), ...own(s.commits), ...own(s.reveals)].map((c) => c.text);
   const fingerprint = toB64(await sha256(all.sort(compareNames).join("\n"))).slice(0, 10);
   const cents = ((sum[0] * 200n) / n + 1n) / 2n;
   const average = labels ? null : `${cents / 100n}.${`${cents % 100n}`.padStart(2, "0")}`;
@@ -306,12 +308,21 @@ async function readSession({ codes, notes }, name, store) {
   const another = (c) => c.fields[0] !== `${s.members.length}` || c.fields[1] !== s.hash;
   const other = s.commits.find(another);
   if (other) refuse("member-list", `${other.name} committed to another member list; start again.`);
-  const others = codes.filter((c) => c.sid !== s.sid).length;
-  if (others) notes.push(`Codes from other sessions were left out: ${others}.`);
-  for (const { name: late } of s.keys.slice(s.memberKs.length)) {
-    notes.push(`${late}'s key came after the member list was fixed, so ${late} is not in it.`);
-  }
+  noteLeftOut(s, codes);
   return s;
+}
+
+// why: a code that does not count is named in a note, so nothing is dropped in silence
+function noteLeftOut(s, codes) {
+  const others = codes.filter((c) => c.sid !== s.sid).length;
+  if (others) s.notes.push(`Codes from other sessions were left out: ${others}.`);
+  for (const { name } of s.keys.slice(s.memberKs.length)) {
+    s.notes.push(`${name}'s key came after the member list was fixed, so ${name} is not in it.`);
+  }
+  const outsiders = [...s.commits, ...s.reveals].filter((c) => !named(s.members, c.name));
+  for (const { name, kind } of outsiders) {
+    s.notes.push(`${name} is not a member, so their ${KINDS[kind]} code was left out.`);
+  }
 }
 
 async function walk(chatText, me, store) {

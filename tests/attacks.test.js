@@ -237,3 +237,20 @@ test("eve posts a K under ana's name before ana's own: ana is refused, nobody ge
   assert.equal(outs[0].refusal?.code, "other-key", JSON.stringify(outs[0]));
   for (const out of outs) assert.equal(out.result, null, JSON.stringify(out.result));
 });
+
+test("eve, not a member, posts a C and an R: both left out with a note; fingerprints agree", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  const before = (await playOut(group)).get("ana").result.fingerprint;
+  const { codes } = await readChat(group.chat);
+  const sid = codes[0].sid;
+  const [count, hash] = codes.find((c) => c.kind === "C").fields;
+  const salt = b64(Buffer.alloc(16, 3));
+  post(group, "eve", await makeCode(sid, "eve", "C", [count, hash, commitOf(sid, "eve", salt, "5")]));
+  post(group, "eve", await makeCode(sid, "eve", "R", ["5", salt]));
+  for (const out of await everyone(group)) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+    assert.equal(out.result.fingerprint, before);
+    assert.equal(out.notes.filter((note) => /\beve\b/.test(note)).length, 2, out.notes.join(" | "));
+  }
+});
