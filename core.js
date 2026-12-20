@@ -201,11 +201,20 @@ async function masksOf(key, context, size) {
 const commitOf = async ({ sid, name, fields: [masked, salt] }) =>
   toB64((await hashOf([sid, name, "C", salt, masked])).slice(0, 16));
 
+// why: a key made in another browser or tab, or a K someone else posted under my name, gives
+// masks that do not cancel, so every member would get a wrong total that looks right
+function checkPosted(s, keys) {
+  const posted = named(s.members, s.name);
+  const text = "Your key in this browser is not the one posted in the chat; start a new session.";
+  if (keys.pub !== posted.pub || keys.rand !== posted.rand) refuse("other-key", text);
+}
+
 // why 2^64: every value is a number mod 2^64, so a total is exact only while it stays below
 // 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools.
 // why the key goes at the C: the R is fixed then and needs no key; with the key gone nobody,
 // the owner included, can make a second answer for this session
 async function commit(s, me, keys) {
+  checkPosted(s, keys);
   const n = s.members.length;
   if (n < 3 || n > 20) refuse("group-size", `A session needs 3 to 20 people; this one has ${n}.`);
   const big = "The top of the range is too big for this many people; use a smaller one.";
@@ -223,13 +232,21 @@ async function commit(s, me, keys) {
   return c;
 }
 
+async function keysFor(s) {
+  const field = slot(s, "key");
+  const made = s.store.get(field) ?? JSON.stringify(await newKeys());
+  // why: two tabs sharing one store can both find no key and make one; the store is read again
+  // after the slow making, so the first key written is kept and both tabs show its K
+  if (s.store.get(field) === null) s.store.set(field, made);
+  return JSON.parse(s.store.get(field));
+}
+
 async function nextCode(s, me, done) {
   const mine = (codes) => Boolean(named(codes, s.name));
   const [key, saved] = [s.store.get(slot(s, "key")), s.store.get(slot(s, "r"))];
   const late = "The member list of this session is fixed; join the next session.";
   if (s.commits.length && !mine(s.members)) refuse("too-late", late);
-  if (!mine(s.keys) && !key) s.store.set(slot(s, "key"), JSON.stringify(await newKeys()));
-  if (!mine(s.keys)) return keyCode(s.sid, s.name, JSON.parse(s.store.get(slot(s, "key"))));
+  if (!mine(s.keys)) return keyCode(s.sid, s.name, await keysFor(s));
   if (key) return me.ready ? commit(s, me, JSON.parse(key)) : null;
   const lost = "This browser does not have your key or answer for this session; start a new one.";
   if (!saved) return done ? null : refuse("lost", lost);

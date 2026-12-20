@@ -322,3 +322,26 @@ test("a group of 2 is refused at the commit, and so is a group of 21", async () 
     refused(await turn(group, group.people[0]), "group-size");
   }
 });
+
+test("ana in two browsers before her K is posted: the one without that K is refused", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [10, 20, 30]);
+  await start(group, "two", "T", { min: 0, max: 3074457345618258602n });
+  const [ana] = group.people;
+  const elsewhere = { ...ana, store: memoryStore() };
+  const posted = await advance(group.chat, ana, ana.store);
+  await advance(group.chat, elsewhere, elsewhere.store);
+  post(group, "ana", posted.next);
+  for (const person of group.people.slice(1)) await turn(group, person);
+  refused(await advance(group.chat, elsewhere, elsewhere.store), "other-key");
+  for (const result of results(await playOut(group))) assert.equal(result.total, 60n);
+});
+
+test("two tabs sharing one store that press Next at the same moment show the same K", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [10, 20, 30]);
+  await start(group, "tabs", "T", { min: 0, max: 100 });
+  const [ana] = group.people;
+  const tabs = await Promise.all([1, 2].map(() => advance(group.chat, ana, ana.store)));
+  assert.equal(tabs[0].next, tabs[1].next);
+  post(group, "ana", tabs[0].next);
+  for (const result of results(await playOut(group))) assert.equal(result.total, 60n);
+});

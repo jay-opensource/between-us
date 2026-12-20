@@ -223,3 +223,17 @@ test("ben and dee try every one-hot answer and mask against ana's C: no match", 
   const realSalt = anaR.fields[1];
   assert.deepEqual(matches(realSalt), [candidates[2 * maskSets.length + 3]]);
 });
+
+test("eve posts a K under ana's name before ana's own: ana is refused, nobody gets a total", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  const sid = (await parse(group.chat)).sid;
+  const [ana] = group.people;
+  await advance(group.chat, ana, ana.store);
+  post(group, "eve", await keyCode(sid, "ana", await newKeys()));
+  for (const person of group.people.slice(1)) await turn(group, person);
+  for (let i = 0; i < 3; i++) await round(group);
+  const outs = await everyone(group);
+  assert.equal(outs[0].refusal?.code, "other-key", JSON.stringify(outs[0]));
+  for (const out of outs) assert.equal(out.result, null, JSON.stringify(out.result));
+});
