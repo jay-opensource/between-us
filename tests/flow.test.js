@@ -171,6 +171,16 @@ test("a bad word, name, job, option list or range is refused", async () => {
     [["w", "ana", "P", { labels: ["only"] }], "bad-start"],
     [["w", "ana", "B", { labels: [] }], "bad-start"],
     [["w", "ana", "B", { labels: Array(21).fill("x") }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes", "yes"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes", ""] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes", " "] }], "bad-start"],
+    [["w", "ana", "B", { labels: ["low", 2] }], "bad-start"],
+    [["w", "ana", "B", { labels: ["low", null] }], "bad-start"],
+    [["w", "ana", "P", { labels: [{ x: 1 }, { y: 2 }] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes", "yes\u200B"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["\u3164", "yes"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes", "yes "] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["José", "Jose\u0301"] }], "bad-start"],
     [["w", "ana", "T", { min: 10, max: 9 }], "bad-start"],
     [["w", "ana", "T", { min: -1, max: 9 }], "bad-start"],
     [["w", "ana", "T", { min: 0, max: 1.5 }], "bad-start"],
@@ -181,6 +191,9 @@ test("a bad word, name, job, option list or range is refused", async () => {
   ];
   for (const [args, code] of cases) refused(await startCode(...args), code);
   assert.equal((await startCode("w", "ana", "T", { min: 5, max: 5 })).refusal, null);
+  for (const labels of [["yes", "Yes"], ["\u2764\uFE0F love", "\u{1F355} pizza"]]) {
+    assert.equal((await startCode("w", "ana", "P", { labels })).refusal, null);
+  }
   const top = 3074457345618258602n;
   assert.equal(3n * top, 2n ** 63n - 2n);
   assert.equal((await startCode("w", "ana", "T", { min: 0, max: top })).refusal, null);

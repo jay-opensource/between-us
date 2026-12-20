@@ -175,8 +175,17 @@ function jobOf([kind, ...rest]) {
   const [min, max] = rest.map((x) => (WHOLE.test(x) ? BigInt(x) : -1n));
   if (kind === "T" && rest.length === 2 && min >= 0n && min <= max) return { kind, min, max };
   const labels = ["P", "B"].includes(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
-  if (Array.isArray(labels) && labels.length >= 2 && labels.length <= 20) return { kind, labels };
-  return null;
+  return isLabels(labels) ? { kind, labels } : null;
+}
+
+// why: counts are read by their label, so labels must differ in what people see; hidden
+// characters, spaces at the ends and the Unicode spelling (NFC or not) are no difference
+const shownAs = (label) => label.normalize("NFC").replace(new RegExp(HIDDEN, "gu"), "").trim();
+
+function isLabels(labels) {
+  if (!Array.isArray(labels) || labels.length < 2 || labels.length > 20) return false;
+  if (!labels.every((label) => typeof label === "string" && shownAs(label) !== "")) return false;
+  return new Set(labels.map(shownAs)).size === labels.length;
 }
 
 // why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below

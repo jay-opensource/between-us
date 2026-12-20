@@ -283,6 +283,11 @@ test("dee's R matches her C but holds no numbers, or has no fields: refused, nam
 const LABELS = [
   ["not JSON", "not json"],
   ["cut JSON", "[\"a\","],
+  ["the same label twice", '["yes","yes"]'],
+  ["an empty label", '["yes",""]'],
+  ["labels that are not text", '[{"x":1},{"y":2}]'],
+  ["a number label", '["yes",1]'],
+  ["labels alike but for a hidden character", '["yes","yes\u200b"]'],
 ];
 
 test("a start code whose labels are not valid is refused, naming its poster", async () => {
