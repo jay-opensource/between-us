@@ -1,10 +1,16 @@
 "use strict";
+const P = 2n ** 255n - 19n;
+const X25519 = { name: "X25519" };
 const B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2,3})?$/;
 const SID = String.raw`[a-z0-9-]{1,20}-[A-Za-z0-9]{4}`;
 const NAME = String.raw`[\p{L}\p{M}\p{N}-]{1,20}`;
 // why: at most 4 fields, so a long hostile paste is searched in linear time, not quadratic
 const TAIL = String.raw`((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})`;
 const CODE = new RegExp(String.raw`BU1\.(${SID})\.(${NAME})\.([SKCR])${TAIL}`, "u");
+
+function refuse(code, text) {
+  throw Object.assign(new Error(text), { code, text });
+}
 
 const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=+$/, "");
 
@@ -44,6 +50,35 @@ async function readChat(chat) {
   return { codes, notes };
 }
 
+// why: X25519 ignores the top bit and reduces mod p, so a key has other spellings; a copy in
+// another spelling would pass the same-key check, so only the one value below p is let in
+const canonical = (bytes) => bytes?.length === 32 && BigInt(`0x${hexOf(bytes.toReversed())}`) < P;
+
+function checkKeys(keyCodes) {
+  const members = [];
+  for (const { name, fields } of keyCodes) {
+    const [pub, rand] = fields.map(fromB64);
+    const valid = fields.length === 2 && rand?.length === 16 && canonical(pub);
+    const again = members.find((m) => m.name === name);
+    const twin = members.find((m) => m.pub === fields[0]);
+    if (again) refuse("second-key", `${name} posted two different keys; start a new session.`);
+    if (twin) refuse("same-key", `${twin.name} and ${name} share a key; start a new session.`);
+    if (!valid) refuse("bad-key", `The key from ${name} is not valid; start a new session.`);
+    members.push({ name, pub: fields[0], rand: fields[1] });
+  }
+  return members;
+}
+
+// why: the private key waits in the store as a JWK from the K to the C, so it is extractable
+async function newKeys() {
+  const pair = await crypto.subtle.generateKey(X25519, true, ["deriveBits"]);
+  const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const pub = toB64(await crypto.subtle.exportKey("raw", pair.publicKey));
+  return { jwk, pub, rand: toB64(crypto.getRandomValues(new Uint8Array(16))) };
+}
+
+const keyCode = (sid, name, keys) => makeCode(sid, name, "K", [keys.pub, keys.rand]);
+
 // Node tests load this same file the page loads as a classic script; only Node has `module`.
 if (typeof module !== "undefined") module.exports = { toB64, fromB64, hashOf, compareNames,
-  makeCode, readChat };
+  makeCode, readChat, canonical, checkKeys, newKeys, keyCode };
