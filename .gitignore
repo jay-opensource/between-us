@@ -1,0 +1,5 @@
+# The official Sprint line counter, downloaded to run it; it is the organisers' file, not ours
+sprint_count.py
+node_modules/
+.DS_Store
+Thumbs.db
