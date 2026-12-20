@@ -232,9 +232,11 @@ function currentSid(codes, name, store) {
 }
 
 function vectorOf(job, answer) {
-  const value = WHOLE.test(answer) ? BigInt(answer) : -1n;
+  // why any digits: the answer is never written into a code, so "05" can simply mean 5
+  const value = /^\d+$/.test(answer) ? BigInt(answer) : -1n;
   const [low, high] = job.labels ? [0n, BigInt(job.labels.length - 1)] : [job.min, job.max];
-  if (value < low || value > high) refuse("bad-answer", `Your answer must be ${low} to ${high}.`);
+  const text = `Type a whole number from ${low} to ${high}, digits only.`;
+  if (value < low || value > high) refuse("bad-answer", text);
   return job.labels ? job.labels.map((_, i) => BigInt(BigInt(i) === value)) : [value];
 }
 

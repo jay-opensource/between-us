@@ -438,3 +438,17 @@ test("a damaged saved value is refused: press Forget everything", async () => {
     assert.equal(out.refusal.text, text, `${field} ${value}`);
   }
 });
+
+test("an answer that is not plain digits is refused saying so; leading zeros are read", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+  await start(group, "digits", "T", { min: 0, max: 100000 });
+  for (const person of group.people) await turn(group, person);
+  const [ana] = group.people;
+  const text = "Type a whole number from 0 to 100000, digits only.";
+  for (const answer of ["1,000", " 7", "7 ", "7.0", "+7", "-1", "1e3", "0x10", "", "100001"]) {
+    const out = await advance(group.chat, { ...ana, answer }, ana.store);
+    refused(out, "bad-answer");
+    assert.equal(out.refusal.text, text, JSON.stringify(answer));
+  }
+  assert.match((await advance(group.chat, { ...ana, answer: "05" }, ana.store)).next, /\.C\./);
+});
