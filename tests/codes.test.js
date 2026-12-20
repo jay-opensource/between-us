@@ -7,7 +7,8 @@ const { toB64, fromB64, hashOf, compareNames, makeCode, readChat } = require("..
 const sha = (text) => createHash("sha256").update(text, "utf8").digest();
 const bytes = (n, seed) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 101) % 256);
 const sid = "team-pay-Ab3x";
-const keyOf = (name, seed) => makeCode(sid, name, "K", [toB64(bytes(32, seed)), toB64(bytes(16, seed))]);
+const keyOf = (name, seed) =>
+  makeCode(sid, name, "K", [toB64(bytes(32, seed)), toB64(bytes(16, seed))]);
 const texts = async (chat) => (await readChat(chat)).codes.map((c) => c.text);
 
 test("base64 without padding matches Node's encoder and decodes back, for 0 to 40 bytes", () => {
@@ -20,10 +21,11 @@ test("base64 without padding matches Node's encoder and decodes back, for 0 to 4
   assert.equal(toB64(new Uint8Array([251, 255]).buffer), "+/8");
 });
 
-test("base64 refuses bad characters, bad lengths, padding and unused bits that are not zero", () => {
+test("base64 refuses bad characters, bad lengths, padding and non-zero unused bits", () => {
   const bad = ["a", "abcde", "ab=", "ab==", "a b", "ab!c", "ab-c", "ab_c", "AB", "AAB", "Zm9vYh"];
+  const good = ["", "AA", "AAE", "AAAA", "Zm9vYg"];
   for (const text of bad) assert.equal(fromB64(text), null, text);
-  for (const text of ["", "AA", "AAE", "AAAA", "Zm9vYg"]) assert.notEqual(fromB64(text), null, text);
+  for (const text of good) assert.notEqual(fromB64(text), null, text);
 });
 
 test("hashOf is SHA-256 over the UTF-8 bytes of the JSON array", async () => {
@@ -49,7 +51,8 @@ test("a code is BU1, sid, name, kind and fields, then 6 base64 characters of SHA
   const code = await makeCode(sid, "ana", "R", ["12-0-18446744073709551615", "AAAA"]);
   const body = "BU1.team-pay-Ab3x.ana.R.12-0-18446744073709551615.AAAA";
   assert.equal(code, `${body}.${sha(body).toString("base64").slice(0, 6)}`);
-  assert.equal(await makeCode(sid, "Jose\u0301", "K", []), await makeCode(sid, "Jos\u00e9", "K", []));
+  const nfd = await makeCode(sid, "Jose\u0301", "K", []);
+  assert.equal(nfd, await makeCode(sid, "Jos\u00e9", "K", []));
 });
 
 test("reading a code gives back its parts", async () => {
@@ -103,6 +106,10 @@ test("a changed character or a code cut over two lines is a note naming the post
     assert.equal(notes.length, 1);
     assert.match(notes[0], /\bana\b/);
   }
+  const [B, C] = [await keyOf("ben", 2), await keyOf("cy", 3)];
+  const { codes, notes } = await readChat(`${B}\nana: ${changed}\n${C}`);
+  assert.deepEqual(codes.map((c) => c.text), [B, C]);
+  assert.equal(notes.length, 1);
 });
 
 test("empty text, text without codes and codes of unknown kinds give nothing", async () => {
@@ -115,7 +122,7 @@ test("empty text, text without codes and codes of unknown kinds give nothing", a
 test("a long hostile paste and a long chat are read quickly", async () => {
   const A = await keyOf("ana", 1);
   const hostile = "BU1.word-Ab12.ana.K.".repeat(50000) + `\n${A}`;
-  const lines = Array.from({ length: 20000 }, (_, i) => `[20/12/2026, 14:03:11] ben: lunch at ${i}?`);
+  const lines = Array.from({ length: 20000 }, (_, i) => `[20/12/2026, 14:03:11] ben: lunch ${i}?`);
   for (const chat of [hostile, `${lines.join("\n")}\nana: ${A}`]) {
     const start = Date.now();
     assert.deepEqual(await texts(chat), [A]);
