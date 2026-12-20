@@ -112,6 +112,49 @@ test("a changed character or a code cut over two lines is a note naming the post
   assert.equal(notes.length, 1);
 });
 
+test("a code followed by a word with no space is read, and the word is left out", async () => {
+  const cases = [
+    ["ana", "K", [toB64(bytes(32, 1)), toB64(bytes(16, 1))]],
+    ["ben", "C", ["4", toB64(bytes(16, 2)), toB64(bytes(16, 3))]],
+    ["cy", "R", ["12-0-18446744073709551615", toB64(bytes(16, 4))]],
+    ["dee", "S", ["T", "0", "100000"]],
+    ["eve", "S", ["P", toB64(bytes(40, 5))]],
+  ];
+  const tails = ["", ".Thanks", ".Thanks!", ".Please send yours", ".ok", ".123456", ".Thanks.Bye",
+    ".Thanksgiving", ".Thanks.Byebye", ".ok.Thanks", ". Thanks", "Thanks"];
+  for (const [name, kind, fields] of cases) {
+    const text = await makeCode(sid, name, kind, fields);
+    for (const tail of tails) {
+      const read = await readChat(`${name}: ${text}${tail}`);
+      assert.deepEqual(read, { codes: [{ text, sid, name, kind, fields }], notes: [] }, tail);
+    }
+  }
+});
+
+test("a code with a word after it and the same code quoted without it count once", async () => {
+  const A = await keyOf("ana", 1);
+  const B = await keyOf("ben", 2);
+  const chat = `ana: ${A}.Thanks\nben: > ${A}\n${B}\ncy: ${A}.ok.Thanks\n${B}.Bye`;
+  assert.deepEqual(await texts(chat), [A, B]);
+  assert.deepEqual((await readChat(chat)).notes, []);
+});
+
+test("a damaged code with a word after it is still a note naming its poster", async () => {
+  const A = await keyOf("ana", 1);
+  const at = A.indexOf(".K.") + 13;
+  const changed = A.slice(0, at) + (A[at] === "Q" ? "R" : "Q") + A.slice(at + 1);
+  const S = await makeCode(sid, "ana", "S", ["T", "0", "100000"]);
+  const badCheck = S.slice(0, -1) + (S.endsWith("Q") ? "R" : "Q");
+  for (const code of [changed, badCheck]) {
+    for (const tail of ["", ".Thanks", ".Thanks.Bye", ".ok", ".123456"]) {
+      const { codes, notes } = await readChat(`ana: ${code}${tail}`);
+      assert.deepEqual(codes, [], tail);
+      assert.equal(notes.length, 1, tail);
+      assert.match(notes[0], /\bana\b/);
+    }
+  }
+});
+
 test("empty text, text without codes and codes of unknown kinds give nothing", async () => {
   const unknownKind = (await keyOf("ana", 1)).replace(".K.", ".X.");
   for (const chat of ["", "hello\nBU1 is a prefix. BU1.x.y", "BU1..ana.K.abcdef", unknownKind]) {

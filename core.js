@@ -37,17 +37,34 @@ async function makeCode(sid, name, kind, fields) {
   return `${body}.${toB64(await sha256(body)).slice(0, 6)}`;
 }
 
+// why: a word typed straight after a code (".Thanks") reads as one more field, so the check is
+// looked for one part too far; the check covers the code alone, so the code is the longest
+// start of the match whose check is right, and a code damaged in copying has none
+async function codeIn(text) {
+  const [, sid, name, kind, rest, check] = CODE.exec(text);
+  const parts = [...rest.split(".").slice(1), check];
+  for (let n = parts.length - 1; n >= 0; n--) {
+    const fields = parts.slice(0, n);
+    const code = await makeCode(sid, name, kind, fields);
+    if (text.startsWith(code)) return { text: code, sid, name, kind, fields };
+  }
+  return null;
+}
+
+const leftOutNote = (name) => `A code from ${name} is damaged or cut; ask them to post it again.`;
+
 async function readChat(chat) {
   const found = chat.normalize("NFC").replace(/\r\n/g, "\n").match(new RegExp(CODE, "gu"));
-  const codes = [];
+  // keyed by the code itself, so a code with a word after it and the same code quoted
+  // without it count once
+  const codes = new Map();
   const notes = [];
   for (const text of new Set(found)) {
-    const [, sid, name, kind, rest] = CODE.exec(text);
-    const code = { text, sid, name, kind, fields: rest.split(".").slice(1) };
-    if ((await makeCode(sid, name, kind, code.fields)) === text) codes.push(code);
-    else notes.push(`A code from ${name} is damaged or cut; ask them to post it again.`);
+    const code = await codeIn(text);
+    if (code) codes.set(code.text, code);
+    else notes.push(leftOutNote(CODE.exec(text)[2]));
   }
-  return { codes, notes };
+  return { codes: [...codes.values()], notes };
 }
 
 // why: X25519 ignores the top bit and reduces mod p, so a key has other spellings that would

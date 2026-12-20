@@ -200,6 +200,19 @@ test("a bad name, no start code and an answer outside the range are refused", as
   assert.deepEqual([waiting.next, waiting.refusal, waiting.step.n], [null, null, 2]);
 });
 
+test("a group that types a word straight after every code still finishes", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  const opening = await startCode("pay", "ana", "T", { min: 0, max: 100000 });
+  post(group, "ana", `${opening.next}.Thanks`);
+  const outs = await playOut(group, { edit: (person, code) => [`${code}.Thanks`] });
+  const codes = codesIn(group.chat).map((code) => code.replace(/\.Thanks$/, ""));
+  for (const out of outs.values()) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+    assert.equal(out.result.fingerprint, fingerprintOf(codes));
+    assert.deepEqual(out.notes, []);
+  }
+});
+
 test("nothing raw escapes advance: an unexpected error is one plain refusal", async () => {
   const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
   await start(group, "odd", "T", { min: 0, max: 9 });
