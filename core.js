@@ -260,7 +260,9 @@ function checkPosted(s, keys) {
 }
 
 // why the key goes at the C: the R is fixed then and needs no key; with the key gone nobody,
-// the owner included, can make a second answer for this session
+// the owner included, can make a second answer for this session.
+// why the store is read again: as with the key, another tab sharing this store may have made
+// its own C meanwhile, with another salt; the first C and R written are kept, so both post one C
 async function commit(s, me, keys) {
   checkPosted(s, keys);
   const n = s.members.length;
@@ -274,9 +276,10 @@ async function commit(s, me, keys) {
   }
   const fields = [masked.join("-"), toB64(crypto.getRandomValues(new Uint8Array(16)))];
   const c = await makeCode(s.sid, s.name, "C", [`${n}`, s.hash, await commitOf({ ...s, fields })]);
-  s.store.set(slot(s, "r"), JSON.stringify([c, await makeCode(s.sid, s.name, "R", fields)]));
+  const r = await makeCode(s.sid, s.name, "R", fields);
+  if (s.store.get(slot(s, "r")) === null) s.store.set(slot(s, "r"), JSON.stringify([c, r]));
   s.store.del(slot(s, "key"));
-  return c;
+  return saved(s, "r", isCodes)[0];
 }
 
 async function keysFor(s) {
@@ -300,7 +303,11 @@ async function nextCode(s, me, done) {
   if (!codes) return done ? null : refuse("lost", lost);
   const [c, r] = codes;
   if (!mine(s.commits)) return c;
-  return missing(s.commits, s.members).length || mine(s.reveals) ? null : r;
+  if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
+  // why: an R for another C (a tab whose late write won) would be called a changed answer
+  const text = "Your commit in this browser is not the one in the chat; start a new session.";
+  if (named(s.commits, s.name).text !== c) refuse("other-commit", text);
+  return r;
 }
 
 // why: one person makes both their C and their R, so an R can match its C and still not hold the

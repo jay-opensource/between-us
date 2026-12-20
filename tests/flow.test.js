@@ -452,3 +452,30 @@ test("an answer that is not plain digits is refused saying so; leading zeros are
   }
   assert.match((await advance(group.chat, { ...ana, answer: "05" }, ana.store)).next, /\.C\./);
 });
+
+test("two tabs sharing one store that press Next at once at the commit post the same C", async () => {
+  for (const posted of [0, 1]) {
+    const group = makeGroup(["ana", "ben", "cy"], [10, 20, 30]);
+    await start(group, "tabs", "T", { min: 0, max: 100 });
+    for (const person of group.people) await turn(group, person);
+    const [ana] = group.people;
+    const tabs = await Promise.all([1, 2].map(() => advance(group.chat, ana, ana.store)));
+    assert.equal(tabs[0].next, tabs[1].next);
+    post(group, "ana", tabs[posted].next);
+    for (const result of results(await playOut(group))) assert.equal(result.total, 60n);
+  }
+});
+
+test("a saved R whose C is not the one posted is refused, not revealed", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], [10, 20, 30]);
+  await start(group, "late", "T", { min: 0, max: 100 });
+  for (const person of group.people) await turn(group, person);
+  const [ana] = group.people;
+  const [key] = ana.store.keys();
+  const elsewhere = memoryStore(new Map([[key, ana.store.get(key)]]));
+  await advance(group.chat, ana, elsewhere);
+  for (const person of group.people) await turn(group, person);
+  const r = key.replace(/key$/, "r");
+  ana.store.set(r, elsewhere.get(r));
+  refused(await advance(group.chat, ana, ana.store), "other-commit");
+});

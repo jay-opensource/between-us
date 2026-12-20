@@ -41,18 +41,27 @@ async function deeHolds(group) {
   return { sid, c: await parse(c), r: await parse(r) };
 }
 
-// dee commits to her real masked vector moved by `delta`, then reveals that, all well formed
-async function forgeDee(group, delta) {
-  const edit = async (person, code) => {
-    if (person.name !== "dee" || !/\.[CR]\./.test(code)) return [code];
+// dee posts a C built by `forge` in place of her own, and keeps the matching R in her store in
+// place of her real one, as a changed page would, so her page reveals the forged R
+function deeForges(group, forge) {
+  return async (person, code) => {
+    if (person.name !== "dee" || !code.includes(".C.")) return [code];
     const { sid, c, r } = await deeHolds(group);
+    const [cFields, rFields] = forge(sid, c, r);
+    const forged = [await makeCode(sid, "dee", "C", cFields),
+      await makeCode(sid, "dee", "R", rFields)];
+    person.store.set(`bu:${sid}:dee:r`, JSON.stringify(forged));
+    return [forged[0]];
+  };
+}
+
+// dee commits to her real masked vector moved by `delta`, then reveals that, all well formed
+function forgeDee(group, delta) {
+  return deeForges(group, (sid, c, r) => {
     const masked = shifted(r.fields[0], delta);
     const salt = r.fields[1];
-    if (code.includes(".R.")) return [await makeCode(sid, "dee", "R", [masked, salt])];
-    const fields = [c.fields[0], c.fields[1], commitOf(sid, "dee", salt, masked)];
-    return [await makeCode(sid, "dee", "C", fields)];
-  };
-  return edit;
+    return [[c.fields[0], c.fields[1], commitOf(sid, "dee", salt, masked)], [masked, salt]];
+  });
 }
 
 test("dee posts a second R with another answer and salt: refused, naming her", async () => {
@@ -262,17 +271,10 @@ test("dee's R matches her C but holds no numbers, or has no fields: refused, nam
       ["abc", salt]],
     "no fields": (sid, c) => [c.fields, []],
   };
-  for (const [what, fieldsOf] of Object.entries(forged)) {
+  for (const [what, forge] of Object.entries(forged)) {
     const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
     await start(group, "pay", "T", { min: 0, max: 100 });
-    const edit = async (person, code) => {
-      if (person.name !== "dee" || !/\.[CR]\./.test(code)) return [code];
-      const { sid, c } = await deeHolds(group);
-      const [cFields, rFields] = fieldsOf(sid, c);
-      const kind = code.includes(".R.") ? "R" : "C";
-      return [await makeCode(sid, "dee", kind, kind === "R" ? rFields : cFields)];
-    };
-    for (let i = 0; i < 3; i++) await round(group, edit);
+    for (let i = 0; i < 3; i++) await round(group, deeForges(group, forge));
     const outs = await everyone(group);
     assert.ok(outs.every((out) => out.refusal?.code === "bad-reveal"), what);
     refusedNaming(outs, "bad-reveal", "dee");
