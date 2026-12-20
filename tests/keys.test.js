@@ -1,16 +1,19 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash, createHmac } = require("node:crypto");
 const core = require("../core.js");
 
 const { toB64, fromB64, readChat, makeCode, canonical, checkKeys, newKeys, keyCode } = core;
+const { pairKey, listHash } = core;
 const { subtle } = globalThis.crypto;
 const X25519 = { name: "X25519" };
 const hex = (text) => Uint8Array.from(text.match(/../g), (pair) => parseInt(pair, 16));
 const toHex = (bytes) => Buffer.from(bytes).toString("hex");
 const sid = "team-pay-Ab3x";
 const P = 2n ** 255n - 19n;
-const littleEndian = (n) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 255n));
+const littleEndian = (n) =>
+  Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 255n));
 
 // RFC 7748, https://www.rfc-editor.org/rfc/rfc7748.txt
 const RFC = {
@@ -56,6 +59,16 @@ async function member(name) {
   return { name, keys, code: await keyCode(sid, name, keys) };
 }
 const keyCodes = async (chatCodes) => (await readChat(chatCodes.join("\n"))).codes;
+const shown = (m) => ({ name: m.name, pub: m.keys.pub, rand: m.keys.rand });
+const fixed = (name, i) => ({
+  name,
+  pub: toB64(new Uint8Array(32).fill(i)),
+  rand: toB64(new Uint8Array(16).fill(i)),
+});
+const sha = (text) => createHash("sha256").update(text, "utf8").digest();
+async function probe(key) {
+  return toHex(await subtle.sign("HMAC", key, new TextEncoder().encode("probe")));
+}
 
 for (const [section, v] of Object.entries(RFC)) {
   test(`RFC 7748 section ${section} passes on Web Crypto in Node`, async () => {
@@ -91,7 +104,7 @@ test("the canonical check lets in values below p and refuses the rest", async ()
   for (const [name, bytes, expected] of cases) assert.equal(canonical(bytes), expected, name);
 });
 
-test("fresh keys: an extractable X25519 JWK, a 32-byte public key and a 16-byte random value", async () => {
+test("new keys: an X25519 JWK, a 32-byte public key and a 16-byte random value", async () => {
   const { jwk, pub, rand } = await newKeys();
   assert.equal(jwk.kty, "OKP");
   assert.equal(jwk.crv, "X25519");
@@ -114,10 +127,10 @@ test("a K code carries the public key and the random value", async () => {
 test("the session check gives the members in chat order", async () => {
   const people = [await member("cy"), await member("ana"), await member("ben")];
   const members = checkKeys(await keyCodes(people.map((p) => p.code)));
-  assert.deepEqual(members, people.map((p) => ({ name: p.name, pub: p.keys.pub, rand: p.keys.rand })));
+  assert.deepEqual(members, people.map(shown));
 });
 
-test("the session check refuses copied, second and invalid keys, naming who posted them", async () => {
+test("the session check refuses copied, second and bad keys, naming the poster", async () => {
   const [ana, ben] = [await member("ana"), await member("ben")];
   const dee = (fields) => makeCode(sid, "dee", "K", fields);
   const copy = fromB64(ana.keys.pub);
@@ -138,4 +151,71 @@ test("the session check refuses copied, second and invalid keys, naming who post
     assert.equal(codes.length, 3);
     assert.throws(() => checkKeys(codes), refusal);
   }
+});
+
+test("the pair key matches Node's own SHA-256 and HMAC on the RFC 7748 6.1 secret", async () => {
+  const jwk = await subtle.exportKey("jwk", await privateKey(DH.a, true));
+  const mine = { name: "ben", pub: toB64(hex(DH.A)), rand: "AAAAAAAAAAAAAAAAAAAAAA" };
+  const other = { name: "ana", pub: toB64(hex(DH.B)), rand: "AQEBAQEBAQEBAQEBAQEBAQ" };
+  const K = toB64(hex(DH.K));
+  const json = `["${K}","ana","${other.pub}","${other.rand}","ben","${mine.pub}","${mine.rand}"]`;
+  const expected = createHmac("sha256", sha(json)).update("probe").digest("hex");
+  assert.equal(await probe(await pairKey(jwk, mine, other)), expected);
+});
+
+test("a pair key is the same both ways", async () => {
+  const [ana, ben] = [await member("ana"), await member("ben")];
+  const anaSide = await pairKey(ana.keys.jwk, shown(ana), shown(ben));
+  const benSide = await pairKey(ben.keys.jwk, shown(ben), shown(ana));
+  assert.equal(await probe(anaSide), await probe(benSide));
+});
+
+test("a pair key changes when any name, key or random value changes", async () => {
+  const [ana, ben, cy] = [await member("ana"), await member("ben"), await member("cy")];
+  const variants = [
+    [shown(ana), shown(ben)],
+    [{ ...shown(ana), name: "anna" }, shown(ben)],
+    [{ ...shown(ana), pub: cy.keys.pub }, shown(ben)],
+    [{ ...shown(ana), rand: cy.keys.rand }, shown(ben)],
+    [shown(ana), { ...shown(ben), name: "benn" }],
+    [shown(ana), { ...shown(ben), pub: cy.keys.pub }],
+    [shown(ana), { ...shown(ben), rand: cy.keys.rand }],
+  ];
+  const probes = [];
+  for (const [mine, other] of variants) {
+    probes.push(await probe(await pairKey(ana.keys.jwk, mine, other)));
+  }
+  assert.equal(new Set(probes).size, variants.length);
+});
+
+test("an all-zero secret is refused by the pair key, naming the other member", async () => {
+  const ana = await member("ana");
+  for (const bad of [new Uint8Array(32), littleEndian(1n)]) {
+    const dee = await makeCode(sid, "dee", "K", [toB64(bad), ana.keys.rand]);
+    const [, deeMember] = checkKeys(await keyCodes([ana.code, dee]));
+    const refused = refusedWith("no-secret", "dee");
+    await assert.rejects(pairKey(ana.keys.jwk, shown(ana), deeMember), refused);
+  }
+});
+
+test("the list hash is 16 bytes of SHA-256 over the members in name byte order", async () => {
+  const [cy, ana] = [fixed("cy", 1), fixed("ana", 2)];
+  const [astral, bmp] = [fixed("\u{10400}", 3), fixed("\uFF41", 4)];
+  const ordered = [ana, cy, bmp, astral];
+  const json = JSON.stringify(ordered.flatMap((m) => [m.name, m.pub, m.rand]));
+  const expected = sha(json).subarray(0, 16).toString("base64").replace(/=+$/, "");
+  assert.equal(await listHash([cy, ana, astral, bmp]), expected);
+  assert.equal(await listHash([bmp, astral, cy, ana]), expected);
+  assert.equal(fromB64(expected).length, 16);
+});
+
+test("the list hash changes with any name, key or random value, or a member fewer", async () => {
+  const group = [fixed("ana", 1), fixed("ben", 2), fixed("cy", 3)];
+  const dee = fixed("dee", 9);
+  const hashes = [await listHash(group), await listHash(group.slice(0, 2))];
+  for (const field of ["name", "pub", "rand"]) {
+    const changed = group.map((m, i) => (i === 1 ? { ...m, [field]: dee[field] } : m));
+    hashes.push(await listHash(changed));
+  }
+  assert.equal(new Set(hashes).size, hashes.length);
 });

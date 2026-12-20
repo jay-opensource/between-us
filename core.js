@@ -50,8 +50,8 @@ async function readChat(chat) {
   return { codes, notes };
 }
 
-// why: X25519 ignores the top bit and reduces mod p, so a key has other spellings; a copy in
-// another spelling would pass the same-key check, so only the one value below p is let in
+// why: X25519 ignores the top bit and reduces mod p, so a key has other spellings that would
+// pass the same-key check; read as 256 bits, only the spelling below p (top bit clear) gets in
 const canonical = (bytes) => bytes?.length === 32 && BigInt(`0x${hexOf(bytes.toReversed())}`) < P;
 
 function checkKeys(keyCodes) {
@@ -79,6 +79,24 @@ async function newKeys() {
 
 const keyCode = (sid, name, keys) => makeCode(sid, name, "K", [keys.pub, keys.rand]);
 
+const byName = (members) => [...members].sort((a, b) => compareNames(a.name, b.name));
+const memberFields = (members) => byName(members).flatMap((m) => [m.name, m.pub, m.rand]);
+
+// why: the names, keys and random values go into the hash with the shared secret, so a key
+// copied or posted under another name gives another pair key and so other masks
+async function pairKey(jwk, mine, other) {
+  const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
+  const theirs = await crypto.subtle.importKey("raw", fromB64(other.pub), X25519, true, []);
+  const algorithm = { name: "X25519", public: theirs };
+  // why: a small-order key gives an all-zero secret, which Web Crypto refuses (OperationError)
+  const bits = await crypto.subtle.deriveBits(algorithm, own, 256).catch(() => null);
+  if (!bits) refuse("no-secret", `The key from ${other.name} cannot be used; start a new session.`);
+  const seed = await hashOf([toB64(bits), ...memberFields([mine, other])]);
+  return crypto.subtle.importKey("raw", seed, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+const listHash = async (members) => toB64((await hashOf(memberFields(members))).slice(0, 16));
+
 // Node tests load this same file the page loads as a classic script; only Node has `module`.
 if (typeof module !== "undefined") module.exports = { toB64, fromB64, hashOf, compareNames,
-  makeCode, readChat, canonical, checkKeys, newKeys, keyCode };
+  makeCode, readChat, canonical, checkKeys, newKeys, keyCode, pairKey, listHash };
