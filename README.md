@@ -4,6 +4,8 @@ Find out what your group earns, thinks or votes, without anyone seeing anyone el
 
 ![Discipline: Freestyle](https://img.shields.io/badge/discipline-Freestyle-1F57A8) ![Code Olympics Winter 2026](https://img.shields.io/badge/Code%20Olympics-Winter%202026-1F57A8) ![No server](https://img.shields.io/badge/server-none-1D6B3A) ![No install](https://img.shields.io/badge/install-none-1D6B3A) ![No packages](https://img.shields.io/badge/packages-none-1D6B3A) ![Tests: one command](https://img.shields.io/badge/tests-one%20command-55595F)
 
+Entry in the **Freestyle** discipline of the Code Olympics Winter Championship 2026.
+
 A team wants to know whether its pay is fair. Flatmates want to compare rent, and friends want an honest vote. Each of those numbers needs everyone to share something private, and nobody wants to hand their number to a colleague or an organiser. Between Us gives the group its total, average, spread over bands or vote, and nobody sees anyone else's answer. There is no server and no organiser. The codes travel through the group chat you already use.
 
 ## Try it in 60 seconds
@@ -12,8 +14,9 @@ You need only a browser.
 
 - Live: https://jay-opensource.github.io/between-us/ <!-- check: live link at ship -->
 - Or clone this repository and double-click `index.html`. Nothing to install, no account, and the page sends nothing over the network.
-- Press "Play 4 people" at the top of the page. Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day, one job after another in one shared chat.
-- Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code in the shared chat and press "Next for everyone".
+- Press "Play 4 people". Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day in one shared chat. Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code and press "Next for everyone".
+- To try the real flow alone, play three people in one tab (steps under [Use it with your group](#use-it-with-your-group)). In the "Start a new session" box, make a start code as ana and paste it into the chat box. Then, for each of ana, ben and cy in turn: type the name, press Next, and add the code the page shows to the end of the chat box. Keys are saved per name, so the three do not mix.
+- When the page asks for an answer, type one, tick "The member list is right" and press Next. Switching the name clears the tick, so press Next once after each switch before you tick. After the third reveal, all three names show the same total and fingerprint.
 
 ## Threat model in five lines
 
@@ -29,16 +32,9 @@ The details are under [Limits](#limits).
 
 ## Inspiration
 
-Some numbers exist only if everyone shares something private: the average pay in a team, the rent each flatmate pays, an honest score for a manager, a vote on where the trip goes. Today someone collects the answers, such as HR, a survey tool or whoever owns the spreadsheet. People who do not trust that person may hold back or soften their answers.
+Some numbers exist only if everyone shares something private. Today someone collects the answers, such as HR, a survey tool or whoever owns the spreadsheet, and people who do not trust that person may hold back or soften them.
 
-The maths to add numbers without seeing them is not new (see [Prior art](#prior-art)). The tools that use it need a server, a person who runs the session and holds the key to the result, or an install. I wanted something a group could use straight away, in the chat it already has, with nobody in charge.
-
-Between Us is for any group that shares a chat:
-
-- a team checking whether pay is fair;
-- flatmates comparing rent;
-- a manager who wants honest scores;
-- friends voting on a trip.
+The maths to add numbers without seeing them is not new (see [Prior art](#prior-art)). The tools that use it need a server, a person who runs the session and holds the key to the result, or an install. I wanted something a group could use straight away, in the chat it already has, with nobody in charge. It is for any group that shares a chat.
 
 ## What it does
 
@@ -48,9 +44,9 @@ Between Us does three jobs:
 - **Spread:** how many people fall in each band, and which band holds the median. Only the counts appear.
 - **Poll:** a secret vote between 2 and 20 options. Only the counts appear.
 
-A session has 3 to 20 people. The group chat is the whole state. Each person pastes the chat into the page and presses Next. The page reads every code in the chat and shows the next code to post, or the result. Pasting the same chat again gives the same code. The person who starts a session picks the question and then posts the same codes as everyone else.
+A session has 3 to 20 people. The group chat is the whole state. Each person pastes the chat into the page and presses Next. The page reads every code in the chat and shows the next code to post, or the result. Pasting the same chat again gives the same code.
 
-This is a real session of three, made by `core.js` through the test helper `tests/test_group.js`. Ana typed 52000, ben 61000 and cy 48500:
+A real session of three, made by `core.js` through `tests/test_group.js`. Ana typed 52000, ben 61000 and cy 48500:
 
 ```
 [20/12/2026, 14:00:00] ana: BU1.team-pay-BTDP.ana.S.T.0.200000.6qAFbb
@@ -85,82 +81,53 @@ The engine is `core.js`. The page calls `startCode` to make an S, and `advance(c
 
 A code looks like `BU1.<session>.<name>.<kind>.<fields>.<check>`. The check is the first 6 base64 characters of SHA-256 over the code. It catches a code damaged in copying. It proves nothing about who wrote the code, since anyone can recompute it.
 
-**Keys.** For each session, each person makes a new X25519 key pair with Web Crypto and a 16-byte random value (`newKeys`). Their K carries the public key and the random value (`keyCode`). `checkKeys` checks every member's K before it is used:
+**Keys.** Each person makes a new X25519 key pair with Web Crypto and a 16-byte random value (`newKeys`) for each session. Their K carries both (`keyCode`). `checkKeys` checks every member's K before use:
 
-- A public key must be 32 bytes whose little-endian value is below p = 2^255 - 19 (`canonical`). This refuses a key with the top bit set, and a value of p or more. X25519 ignores the top bit and reduces mod p, so without this check one key has several spellings. A copy could then pass as a new key.
+- A public key must be 32 bytes whose little-endian value is below p = 2^255 - 19 (`canonical`). X25519 ignores the top bit and reduces mod p, so without this check one key has several spellings, and a copy could pass as a new key. Web Crypto imports such a key, so `core.js` checks the spelling itself.
 - Base64 must be the one spelling of its bytes (`fromB64`).
-- Two members with the same public key are refused.
-- A second K under one name is refused.
-- A shared secret of all zeros, which a small-order public key gives, is refused by Web Crypto itself. The tests show this in Node with the public keys 0 and 1. `pairKey` turns that error into a plain refusal naming the member.
+- Two members with the same public key, or a second K under one name, are refused.
+- A small-order public key gives an all-zero shared secret. Web Crypto refuses it, and `pairKey` turns that into a plain refusal naming the member.
 
-**Pair keys.** Two members share a pair key (`pairKey`). It is SHA-256 over the X25519 shared secret plus both members' names, public keys and random values, imported as an HMAC-SHA256 key. The names, keys and random values are in the hash. So a copied key, or a key posted under another name, gives another pair key and other masks.
+**Pair keys.** Two members share a pair key (`pairKey`): SHA-256 over the X25519 shared secret plus both members' names, public keys and random values, imported as an HMAC-SHA256 key. A copied key, or a key posted under another name, gives another pair key and other masks.
 
-**Masks.** An answer is a vector: one number for a total, or a one-hot vector for a poll or bands (1 for the chosen option, 0 for the others). For position i, the mask from one pair is HMAC-SHA256 over the session id, the member-list hash, the job and i (`masksOf`). Its first 8 bytes are read as an unsigned big-endian 64-bit number. In each pair, the member whose name sorts first adds the mask and the other subtracts it, mod 2^64 (`commit`). In the sum over all members every mask cancels, and only the sum of the answers is left. One masked-sum function does totals, polls and bands.
+**Masks.** An answer is a vector: one number for a total, or a one-hot vector for a poll or bands (1 for the chosen option, 0 for the others). For position i, the mask from one pair is HMAC-SHA256 over the session id, the member-list hash, the job and i (`masksOf`). Its first 8 bytes are read as an unsigned big-endian 64-bit number. In each pair, the member whose name sorts first adds the mask and the other subtracts it, mod 2^64 (`commit`). In the sum over all members every mask cancels, and only the sum of the answers is left. One masked-sum function does totals, polls and bands, so the three jobs share every line of the crypto.
 
-**The member list.** The first C fixes who is in. It carries the member count m and the member-list hash (`listHash`): the first 16 bytes of SHA-256 over every member's name, public key and random value, in the UTF-8 byte order of the names. The members are the first m K codes of the session in chat order. `readSession` refuses a C with another count or hash, naming its poster. A K posted after the first C is left out, with a note.
+**The member list.** The first C fixes who is in. It carries the member count m and the member-list hash (`listHash`): the first 16 bytes of SHA-256 over every member's name, public key and random value, in the UTF-8 byte order of the names. The members are the first m K codes in chat order. `readSession` refuses a C with another count or hash, naming its poster. A K posted after the first C is left out, with a note.
 
 **Commit.** You confirm the member list and give your answer, then `commit` runs:
 
 1. It checks that the key saved in this browser is the K posted under your name.
-2. It masks your answer and picks a 16-byte random salt.
-3. It makes the C, which holds the first 16 bytes of SHA-256 over the session id, your name, "C", the salt and the masked vector (`commitOf`).
-4. It saves your R and deletes your private key from the store.
+2. It masks your answer, picks a 16-byte random salt, and makes the C: the first 16 bytes of SHA-256 over the session id, your name, "C", the salt and the masked vector (`commitOf`).
+3. It saves your R and deletes your private key from the store.
 
-The C fixes every masked answer before anyone reveals. Without it, the last person to reveal could work out the others' total, since they share a pair key with each. They could then pick an answer that steers the result. The salt matters when a few members together hold all of one person's pair keys, such as the other two in a group of 3. Without it, they could test every possible answer against that person's C. Once the key is gone, nobody, the owner included, can make a second answer for the session.
+The C fixes every masked answer before anyone reveals. Without it, the last person to reveal could work out the others' total, since they share a pair key with each, and then pick an answer that steers the result. The salt matters when a few members together hold all of one person's pair keys, such as the other two in a group of 3: without it, they could test every answer against that person's C. Once the key is gone, nobody can make a second answer for the session.
 
 **Reveal and result.** When every member has a C, each posts their R: the masked vector and the salt. `resultOf` refuses an R that does not hold the right count of numbers below 2^64, or that does not match its C, naming its poster. It adds the vectors mod 2^64, and `summary` checks the sum:
 
-- A total must lie between n x min and n x max. The start and the commit refuse a range where n x max reaches 2^63, so the sum is exact.
-- Poll and band counts must each be 0 to n and add up to n.
-- The average is the total over n, to the nearest cent.
-- For bands, the median band is the one holding the ceil(n/2)-th smallest answer.
+- A total must lie between n x min and n x max. The start and the commit refuse a range where n x max reaches 2^63, so the sum is exact. The average is the total over n, to the nearest cent.
+- Poll and band counts must each be 0 to n and add up to n. The median band holds the ceil(n/2)-th smallest answer.
 
-**Fingerprint.** `summary` also makes the fingerprint: the first 10 base64 characters of SHA-256 over the start code and every member's K, C and R, sorted and joined by line feeds. A code from someone who is not a member is not part of it, so it cannot change it. Every member compares the fingerprint in the chat.
+**Fingerprint.** `summary` also makes the fingerprint: the first 10 base64 characters of SHA-256 over the start code and every member's K, C and R, sorted and joined by line feeds. A code from a non-member is not part of it. Every member compares the fingerprint in the chat.
 
-**Hash inputs.** Every hash that makes a pair key, the member-list hash or a commit is taken over JSON of an array of strings, as UTF-8 bytes (`hashOf`). So is every HMAC message that makes a mask (`masksOf`). Binary values go in as base64. This encoding cannot be read two ways: `["1","12"]` and `["11","2"]` differ. Names are sorted by their UTF-8 bytes, as Python sorts them. Python's `json.dumps(fields, ensure_ascii=False, separators=(",", ":"))` gives the same bytes, and `tests/recompute_test.py` uses exactly that to recompute every value. The code check and the fingerprint hash the code text itself.
+**Hash inputs.** Every hash that makes a pair key, the member-list hash or a commit is taken over JSON of an array of strings, as UTF-8 bytes (`hashOf`). So is every HMAC message that makes a mask (`masksOf`). Binary values go in as base64. This cannot be read two ways: `["1","12"]` and `["11","2"]` differ. Python's `json.dumps(fields, ensure_ascii=False, separators=(",", ":"))` gives the same bytes, and `tests/recompute_test.py` uses it to recompute every value.
 
 ## How I built it
 
-The build kept the engine apart from the page, and checked the engine from outside:
-
-- **A pure engine.** `core.js` has no page access. The same file loads in the page and in the Node tests, so the tests run the code the page runs.
-- **A thin page.** `ui.js` reads the page, calls `core.js` and shows what comes back. Names, option labels, notes and refusals go into the page as text, never as HTML. A test checks that `ui.js` and `demo.js` have no way to insert HTML.
-- **A demo on the same engine.** `demo.js` gives each of its four people their own store in memory and the same chat text, and calls the same `advance` as real use.
-- **Classic scripts, no build step.** A module script does not run from a double-clicked file. So every script is a classic script, and `core.js` ends with one guarded `module.exports` line for Node.
-- **No packages, no font files.** The page uses Web Crypto and the system's own fonts, the tests use Node's built-ins, and the outside check uses Python's standard library.
-- **A look taken from the subject.** The page is warm paper with one colour per person in the demo. A tint drawn from the masks' own + and − sits behind the opening and behind "What the chat saw". The demo's chat runs down its own column, and the fingerprint is a stamp, the same mark on every person's result.
 - **Tests first, then attacks.** Each behaviour started as a failing test. Separate review rounds then tried to break the design and the code. Each problem they proved got a test and a fix.
-- **Checks from outside the engine.** A Python program with its own X25519 recomputes every number from saved test chats. A chi-square test checks that masked values look random. A self-test page runs the RFC 7748 vectors and a 5-person total in your own browser. A smoke test plays the whole demo in headless Chrome.
-- **CI on three systems.** GitHub Actions runs the Node tests on Ubuntu, Windows and macOS, and the Python check on Python 3.11 and the newest 3.x.
-- **Code rules, checked by a test** on every script in the root: lines of 100 characters or less, functions of 20 lines or less, 4 parameters at most, nesting 3 deep at most, and no top-level name declared in two scripts.
+- **Checks from outside the engine.** X25519 passes RFC 7748's vectors three ways: on Web Crypto in Node, in a self-test page in your own browser, and in a separate X25519 written in Python. That Python program also recomputes every number of three saved sessions with the standard library only.
+- **Code rules, checked by a test** on every script in the root: lines up to 100 characters, functions up to 20 lines, at most 4 parameters, nesting at most 3 deep, and no top-level name declared twice.
+- **A look taken from the subject.** The page is warm paper with one colour per person in the demo. A tint drawn from the masks' own + and − sits behind the opening and behind "What the chat saw". The demo's chat runs down its own column, and the fingerprint is a stamp, the same mark on every person's result.
 
 ## Challenges I ran into
 
-These were the hard parts:
-
 - **Hostile input took more work than the maths.** The masks are a few lines. Reading whatever people paste, and refusing each bad case in one plain sentence, is most of `core.js`.
-- **A confident wrong total.** One person in two browsers, or two tabs pressing Next at once, could commit with a key that was not the K posted in the chat. The masks then did not cancel. Every member got the same wrong total, and it looked right. The commit now checks the saved key against the posted K.
-- **Invisible and look-alike names.** "ana" and "ana" followed by an invisible character looked like one person and counted as two. Names with hidden characters are now refused when typed, and left out with a note when read. Look-alike letters from other scripts are still a stated limit.
-- **Copied keys.** A copy of someone's public key with the unused top bit flipped is the same key to X25519, and Web Crypto imports it. A plain "same key" check would miss it, so only the one canonical spelling is accepted.
-- **Who is in.** A key posted late could change the member list under people who had already committed. The first commit now fixes the list by count and hash.
-- **What chat apps do to text.** Timestamps, quoted replies, a word typed straight after a code, Windows line endings, and pastes that change the Unicode form of names in other scripts. Each has a test.
-- **An edited code.** A code with one character changed fails its check, so it was read as missing. A later step then blamed the wrong person, or told the poster their key was lost. It is now refused, naming the person who posted the code.
-- **The line budget.** I started in Sprint (300 lines at most), but every feature with readable code did not fit, so I moved to Freestyle and kept every feature.
-
-## Accomplishments I'm proud of
-
-Each of these is checked by a test in this repository:
-
-- X25519 passes RFC 7748's test vectors three ways: on Web Crypto in Node, in the self-test page in a real browser, and in a separate X25519 written in Python.
-- 1,000 random groups of 3 to 20 people give exactly the brute-force totals, counts and median bands.
-- The Python check rebuilds every key, mask, commit, total and fingerprint of three saved sessions with the standard library only. It refuses each of 12 one-byte changes to them.
-- Every refusal is one plain sentence, and no raw error comes out of the engine.
-- There is no server. The page loads only its own files and works from a double-clicked file.
+- **A confident wrong total.** One person in two browsers, or two tabs pressing Next at once, could commit with a key that was not the K posted in the chat. The masks did not cancel, and every member got the same wrong total, which looked right. The commit now checks the saved key against the posted K.
+- **Look-alike names and keys.** "ana" plus an invisible character counted as a second person, and a public key with its unused top bit flipped is the same key to X25519 but another string. Names with hidden characters and non-canonical keys are now refused. Look-alike letters from other scripts remain a stated limit.
+- **An edited code.** A code with one character changed fails its check, so it was read as missing, and a later step blamed the wrong person. It is now refused, naming its poster.
 
 ## What I learned
 
-- A sum that cancels is not enough. The worst bug was not in the maths: it was a key in the wrong browser.
-- Hash inputs need an encoding that cannot be read two ways. JSON of an array of strings is short to write and matches Python byte for byte.
+- A sum that cancels is not enough. The worst bug was a key in the wrong browser, not the maths.
 - A commit needs a salt even when the values look random, because a few members together can hold all of one person's masks.
 - Writing down what the design cannot stop was as useful as the tests.
 
@@ -184,50 +151,26 @@ Each person opens the page, from the live link or from `index.html` in a copy. T
 6. When every member has posted a commit, paste the chat and press Next. Post the reveal code.
 7. When every reveal is in, paste the chat and press Next. Compare the fingerprint in the chat. The same fingerprint means everyone added up the same codes.
 
-While Next works, the page says "Reading the chat…". A step line says what the session waits for, such as "Step 2 of 3: waiting for commits from cy". With 3 or 4 people, the page notes that the total says more about each person.
+A step line says what the session waits for, such as "Step 2 of 3: waiting for commits from cy". The tick counts only for the chat and the name whose member list a Next showed. If you paste another chat or change your name, it clears, and you press Next to see the new list first. A refusal about something you typed appears under that field. Any other refusal appears by the Next button.
 
-The tick counts only for the chat and the name whose member list a Next showed. If you paste another chat or change your name, the tick clears, and you press Next to see the new list first.
-
-A refusal about something you typed appears under that field. Any other refusal appears by the Next button.
-
-If someone has gone, press "Leave this session" and start a new session without them. The button appears only while you are in a session, and the page then says "You left this session."
-
-To clear this browser, press "Forget everything" twice within 5 seconds. It deletes everything Between Us saved here: keys, reveals and the marks of finished sessions.
-
-The page also links to the self-test page, which checks the key maths in your browser.
+If someone has gone, press "Leave this session" and start a new session without them. To clear this browser, press "Forget everything" twice within 5 seconds. It deletes everything Between Us saved here: keys, reveals and the marks of finished sessions. The page also links to the self-test page, which checks the key maths in your browser.
 
 ## What it refuses
 
-Each refusal is one plain sentence. A refusal about another member's code names that member. If the session cannot go on, it says to start a new one: "dee's reveal does not match their commit; start a new session." The impossible result names nobody, because the check cannot tell who lied.
+Each refusal is one plain sentence. A refusal about another member's code names that member. If the session cannot go on, it says to start a new one: "dee's reveal does not match their commit; start a new session." An impossible result names nobody, because the check cannot tell who lied. Any error nobody foresaw becomes "Part of this chat could not be read; paste it again."
 
 The engine refuses:
 
-- a name that is not 1 to 20 letters, digits or dashes, or that holds a hidden character;
-- a name that does not start with a letter or a digit;
-- a session word that is not 1 to 20 small letters, digits or dashes;
-- a start with a bad job, range or option list (2 to 20 options that look different from each other), with a sentence that names the part to change;
-- options that hold characters that reverse the direction of text;
-- an option longer than 100 characters, and options that differ only in their spaces;
+- a bad name (1 to 20 letters, digits or dashes, starting with a letter or digit, no hidden character), session word, job, range or option list (2 to 20 options that look different, none over 100 characters, none with text-reversing characters), with a sentence that names the part to change;
 - a range whose top is too big for the group, because n x max must stay below 2^63;
-- a chat with no start code, and a chat with more than 5,000 codes;
-- a key that is not 32 bytes and canonical, a random value that is not 16 bytes, two members sharing a key, and a key that gives an all-zero shared secret;
-- two different codes of one kind from one name in a session, such as two keys or two reveals;
-- an edited code of the current session, naming its poster, once the session is past the step that collects that kind of code: a key once anyone has committed, a commit once anyone has revealed, a reveal once every member has committed;
-- your own code edited in the chat, with its own sentence: post it again from your sent messages;
-- a commit to another member list, and joining after the member list is fixed;
-- a group of fewer than 3 or more than 20;
-- an answer that is not a whole number in range, written in digits only;
-- a key in this browser that is not the one posted under your name, a commit in this browser that is not the one in the chat, and a key and answer no longer in this browser;
-- a chat older than your own codes: "This chat is older than your own codes; paste the whole chat, up to now.";
-- a reveal that does not match its commit, or that does not hold the right numbers;
+- a chat with no start code, or with more than 5,000 codes, and a group of fewer than 3 or more than 20;
+- a bad key (not 32 bytes and canonical, a bad random value, a shared key, an all-zero shared secret) and two different codes of one kind from one name;
+- an edited code, naming its poster, once the session is past the step that collects that kind of code, and your own edited code, with its own sentence;
+- a commit to another member list, joining after the list is fixed, and a reveal that does not match its commit or hold the right numbers;
 - a result that cannot be right: counts outside 0 to n or not adding up to n, or a total outside n x min to n x max;
-- saved data for the session that is damaged or does not match its own codes ("press Forget everything").
+- an answer that is not a whole number in range, a chat older than your own codes, and saved data that is missing, damaged or not the code posted under your name ("press Forget everything").
 
-The page refuses a browser without X25519 in Web Crypto. It names the first versions that have it, from MDN's browser compatibility data: Chrome 133, Edge 133, Firefox 130 or Safari 17.
-
-Some codes are left out with a note instead: a code whose name holds a hidden character (shown as its code point), codes from other sessions, codes from people who are not members, and a damaged code from a name with no intact key, commit or reveal in the session. A damaged start code, or a damaged code before its step is past, is also a note, so a junk line in the chat never blocks a session.
-
-Any error nobody foresaw becomes one sentence: "Part of this chat could not be read; paste it again." No raw error comes out of `advance` or `startCode`.
+The page refuses a browser without X25519 in Web Crypto: Chrome 133, Edge 133, Firefox 130 or Safari 17 have it (MDN's browser compatibility data). Some codes are left out with a note instead: hidden-character names, codes from other sessions or from non-members, and damaged codes before their step is past, so a junk line never blocks a session.
 
 ## Tests
 
@@ -237,26 +180,23 @@ Run the whole suite with one command. You need Node 22 or newer and no packages:
 node --test "tests/*.test.js"
 ```
 
+By default it runs 100 random groups and took about 36 seconds here (180 tests: 179 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 5 minutes (299 seconds) for `tests/flow.test.js` alone:
+
+```
+BU_LONG=1 node --test "tests/*.test.js"
+```
+
 The suite covers:
 
-- X25519 on Web Crypto against RFC 7748 (https://www.rfc-editor.org/rfc/rfc7748): section 5.2 vectors 1 and 2, and the Diffie-Hellman example in section 6.1. Vector 2's u-coordinate has the top bit set, and the key check refuses it.
-- The pair key and the member-list hash against Node's own SHA-256 and HMAC.
-- 1,000 random groups of 3 to 20 people, with totals, polls and bands. Every result equals the brute-force total or counts, and every member gets the same fingerprint.
-- Attacks: a second reveal, a reveal changed after the commit, a key copied from another member, a key posted under someone else's name, a late key, a commit to another member list, a store cleared mid-way, forged counts, trying every poll answer against a C, and codes edited in the chat.
-- Real chats: timestamps, quoted replies, a word typed straight after a code, CRLF, names in other scripts, a chat converted to NFD, damaged codes, and a long hostile paste.
-- The page's wiring, in a fake document: the step line, results, refusals shown as text and by their field, the tick that counts only for the list shown, Leave, Forget everything, the local storage wrapper and the X25519 check.
-- The demo, played in headless Chrome by `tests/smoke.test.js`: Play 4 people with every result worked out by hand, the two columns, See for yourself, both attacks, edited codes, a 320-pixel-wide window with no sideways scroll, and no console error.
-- A chi-square test that masked values are spread evenly over byte values when every answer is 0.
-- The self-test page `tests/selftest.test.html` in headless Chrome or Edge, which must show "ok".
-- Older copies of a chat, junk lines under a member's name, saved data changed by hand, names and options at their limits, and a paste of more than 5,000 codes (`tests/fixes.test.js`).
-- The saved test chats in `tests/fixture.json`, which must still give their saved results.
-- The code rules on every script in the root.
+- X25519 on Web Crypto against RFC 7748 (https://www.rfc-editor.org/rfc/rfc7748): section 5.2 vectors 1 and 2, and the Diffie-Hellman example in section 6.1. Vector 2 has the top bit set, and the key check refuses it.
+- Random groups of 3 to 20 people with totals, polls and bands: every result equals the brute-force answer, and every member gets the same fingerprint.
+- Attacks: a second or changed reveal, a copied or misnamed key, a late key, a commit to another member list, a store cleared mid-way, forged counts, trying every poll answer against a C, and edited codes.
+- Real chats: timestamps, quoted replies, CRLF, names in other scripts, NFD conversion, damaged codes, and a long hostile paste.
+- The page's wiring in a fake document (step line, refusals, the tick, Leave, Forget everything), and no HTML insertion in `ui.js` or `demo.js`.
+- The demo in headless Chrome (`tests/smoke.test.js`): every result worked out by hand, both attacks, a 320-pixel window with no sideways scroll, and no console error. The self-test page `tests/selftest.test.html` must show "ok". With no Chrome or Edge, these two are skipped.
+- A chi-square test that masked values are spread evenly, the saved chats in `tests/fixture.json`, and the code rules on every script in the root.
 
-A review round also changed the code on purpose, one change at a time, to see whether the tests noticed. The changes they missed now have tests, among them: the tick rule and Forget deleting only `bu:` items (`tests/ui.test.js`), no HTML insertion in `demo.js` (`tests/ui.test.js`), the demo attacker's +25000 and fresh salt (`tests/smoke.test.js`), a saved key with another random value, and who counts as having joined a session (`tests/fixes.test.js`).
-
-With no Chrome or Edge installed, the two browser tests (the self-test page and the demo) are skipped. One more test is skipped on purpose: it rewrites `tests/fixture.json`, and runs only when `BU_WRITE_FIXTURE=1` is set.
-
-Here, with Node 22.22.1 and other work running on the same computer, the 180 tests took 385 seconds, about 6.5 minutes: 179 passed and 1 was skipped on purpose. The 1,000 random groups took 380 of those seconds.
+A review round also changed the code on purpose, one change at a time, to see whether the tests noticed. Each change they missed now has a test. One more test is skipped on purpose: it rewrites `tests/fixture.json` and runs only when `BU_WRITE_FIXTURE=1` is set.
 
 The outside check needs Python 3.11 or newer and the standard library only. It recomputes every value of three saved sessions with its own X25519, and checks that 12 one-byte changes are each refused. It took about 1 second here:
 
@@ -266,53 +206,38 @@ python -m unittest discover -s tests -p "*_test.py"
 
 ## What is in it
 
-The repository holds these files:
-
-- `index.html`: the page's structure, a short "How it works" panel and a link to the self-test page.
-- `style.css`: the look, with every size, colour and space in one place.
-- `core.js`: the engine. It reads codes and handles the keys, masks, commit, checks and result. It has no page access, so the same file runs in the page and in the Node tests.
-- `ui.js`: the real flow for one person: name, start a session, chat box, answer, Next, Copy and Share, Leave this session, Forget everything and the step line.
-- `demo.js`: "Play 4 people", the two columns, See for yourself, the two attacks and "Next for everyone".
-- `tests/`: the Node tests (`*.test.js`), among them `fixes.test.js` for the engine's edge cases, and `test_group.js`, which plays a group through; `smoke.test.js`, which plays the demo in headless Chrome through `test_chrome.js`; `recompute_test.py`, the Python check, with `fixture.json`, made by `make-fixture.test.js`; the self-test page `selftest.test.html`, run by `selftest.test.js`.
-- `.github/workflows/ci.yml`: the Node tests on Ubuntu, Windows and macOS, failing if no browser is there for the browser tests; the Python check on Python 3.11 and 3.x.
-- `.github/workflows/pages.yml`: publishes the page to GitHub Pages. It runs only when started by hand.
+- `index.html`, `style.css`: the page and its look.
+- `core.js`: the engine (codes, keys, masks, commit, checks, result).
+- `ui.js`: the real flow for one person. `demo.js`: "Play 4 people" and its attacks.
+- `tests/`: the Node tests, `test_group.js` (plays a group through), `test_chrome.js` (headless Chrome), `recompute_test.py` (the Python check) and the self-test page.
+- `.github/workflows/ci.yml`: the Node tests (with `BU_LONG=1`) on Ubuntu, Windows and macOS, failing if no browser is there; the Python check on 3.11 and 3.x. `pages.yml` publishes to GitHub Pages and runs only by hand.
 
 ## Decisions
 
-These choices shaped the code, each with its reason:
-
-- **One pure function re-reads the whole chat.** `advance` takes the chat text, the person and their store, and works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. A design built as a state machine, with a separate key vault and a general renderer, was rejected because it needed more code. Two ideas came from it: each saved item has one function that deletes it, and refusals are `{code, text}` objects, so tests check the code and not the wording.
-- **The chat is the whole state.** There is no server. `core.js` saves only each person's own key, their reveal, and a mark for each finished session.
-- **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a small done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a second session or a prank start code would strand anyone still finishing the first.
-- **Plain codes, unambiguous hashes.** Fields are joined by dots, binary values are base64 without padding, and masked values are decimal. Every hash input is JSON of an array of strings. An earlier plan with base32 and length prefixes needed more code. JSON cannot be read two ways, and Python's `json.dumps` gives the same bytes.
-- **The engine refuses top-bit keys itself.** Web Crypto imports a public key with the top bit set (RFC 7748's vector 2 does exactly that). So `core.js` checks the spelling before it imports a key.
-- **One masked-sum function for every job.** A poll is a one-hot vector, and bands are a poll over ordered bands. Totals, polls and bands share every line of the crypto.
-- **A salted commit before any reveal.** It stops the last person to reveal from steering the result. The salt stops a few members from testing every answer against one person's commit.
-- **The key is deleted at the commit.** The R is fixed by then and needs no key. One answer per session holds by construction, so no list of used sessions and no time limit is needed.
-- **The first commit fixes the member list.** Everyone masks over the same list, and a key posted later changes nothing.
-- **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person or the browser. It is refused only once the session is past the step that collects that kind of code, so a junk line posted early never blocks a session.
-- **No packages, classic scripts.** The page uses only Web Crypto. A module script does not run from a double-clicked file, so the scripts are classic, and the same `core.js` loads in Node.
-- **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine. CI fails if no browser is there for the self-test, so that test cannot skip in silence.
-- **Freestyle, not Sprint.** Every feature with readable code did not fit in Sprint's 300 lines, so the entry moved to Freestyle and kept polls, bands and the demo.
+- **Freestyle, not Sprint.** I started in Sprint (300 lines at most), but every feature with readable code did not fit, so I moved to Freestyle and kept polls, bands and the demo.
+- **A pure engine and a thin page.** `core.js` has no page access, so the same file loads in the page and in the Node tests, and the tests run the code the page runs. `ui.js` only reads the page, calls `core.js` and shows what comes back, with names, labels, notes and refusals as text, never as HTML. `demo.js` gives each of its four people their own store in memory and calls the same `advance` as real use.
+- **One function re-reads the whole chat, and the chat is the whole state.** `advance` works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. There is no server. `core.js` saves only each person's own key, their reveal, and a mark for each finished session. A state machine with a key vault and a general renderer was rejected because it needed more code. Refusals are `{code, text}` objects, so tests check the code and not the wording.
+- **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a prank start code would strand anyone still finishing the first session.
+- **Plain codes.** Dot-joined fields, base64 without padding, decimal masked values. An earlier plan with base32 and length prefixes needed more code.
+- **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person. It is refused only once the session is past that step, so a junk line posted early never blocks a session.
+- **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and `core.js` ends with one guarded `module.exports` line for Node. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
+- **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine. CI fails if no browser is there, so the browser tests cannot skip in silence.
 - **No rerun code.** An earlier design had a code to rerun a session without someone who did not reveal. An attack on the design broke its guard, so it was cut. Instead, the group leaves the session and starts a new one without that person.
 
 ## Limits
 
 Between Us does not protect against everything:
 
-- **Honest but curious only.** The commit stops a member from steering the result after seeing the others, and the key checks stop copied keys. Nothing stops a member from posting under another name, lying about their answer or leaving.
-- **Names are whatever the codes say.** Anyone in the chat can post codes under another person's name, or add made-up members. The page lists the members it sees. The group must check that list against who is really in the chat before the first commit. If someone posts a K under ana's name before ana does, ana's page refuses to commit and nobody gets a result.
-- **Look-alike letters.** Hidden characters in names are caught. Letters from other scripts that look the same are not: a Cyrillic "а" (U+0430) in "аna" makes a second member who looks like "ana". Checking the member list is the only defence.
-- **One liar can move the result within the checked bounds.** The checks are: each count from 0 to n, the counts adding up to n, and a total between n x min and n x max. Someone running changed code can still move a poll to almost any split. In a group of 20 where the other 19 voted 10 to 9, the liar can add -10 to one count and +11 to the other. The result reads 0 to 20 and passes. A total can be put anywhere from n x min to n x max. A failed check names nobody. Proving each answer valid needs zero-knowledge proofs, which are out of scope.
+- **Honest but curious only.** The commit stops a member from steering the result after seeing the others. Nothing stops a member from posting under another name, lying about their answer or leaving.
+- **Names are whatever the codes say.** Anyone in the chat can post codes under another person's name, or add made-up members. The group must check the page's member list against who is really in the chat before the first commit. If someone posts a K under ana's name before ana does, ana's page refuses to commit and nobody gets a result.
+- **A flooded chat is refused.** A chat holding more than 5,000 code-shaped lines is refused, so someone who floods a session's chat with junk codes can stop it. The spam is visible, and the attacker is outside the honest-but-curious model. The cap keeps a huge junk paste from freezing the page.
+- **Look-alike letters.** Hidden characters are caught, but letters from other scripts that look the same are not: a Cyrillic "а" (U+0430) in "аna" makes a second member who looks like "ana". Checking the member list is the only defence. Options have the same gap: "Mon" and "Mоn" with a Cyrillic "о" look the same.
+- **One liar can move the result within the checked bounds.** The checks are: each count from 0 to n, the counts adding up to n, and a total between n x min and n x max. Someone running changed code can still move a poll to almost any split. In a group of 20 where the other 19 voted 10 to 9, the liar can add -10 to one count and +11 to the other, and the result still passes. A total can be put anywhere from n x min to n x max. A failed check names nobody. Proving each answer valid needs zero-knowledge proofs, which are out of scope.
 - **Small groups leak.** With 3 people, each learns the sum of the other two. With 4, each learns the sum of the other three. Groups under 3 are refused.
-- **The result is not secret from the chat.** Anyone who can read the chat can add up the reveal codes. Only each person's own answer is hidden.
-- **The result needs every member.** If one member never reveals, there is no result. The others leave the session and start a new one without them. If that person committed and the others revealed, they can already work out the others' total from the reveals, since they share a pair key with each. So the new session tells them nothing more.
-- **Two results over almost the same people give away the difference.** Run a question again with one person added or left out, and the difference of the two totals is that person's answer. With one person swapped, it is the difference of two answers. That includes a late reveal in a session that was restarted without that person. The page cannot see across sessions, so the group must not rerun a question with one person changed.
-- **A broken frame hides a code.** An edit that breaks the frame of a code, such as `BU1.`, a dot or the kind letter, makes it unreadable, the same as a deleted code. The page then waits for that person instead of naming them.
-- **An edited name field names that name.** If someone edits the name inside a code, the note names the edited name, and the session waits for the real poster until they post their code again. Names are whatever the codes say.
-- **Options can still look alike.** Hidden characters and characters that reverse text are refused. Letters from other scripts and right-to-left reordering are not: "Mon" and "Mоn" with a Cyrillic "о" look the same, and "א1" and "1א" both show as "1א".
+- **The result is not secret from the chat.** Anyone who can read the chat can add up the reveal codes.
+- **The result needs every member.** If one member never reveals, there is no result. The others leave the session and start a new one without them.
+- **Two results over almost the same people give away the difference.** Run a question again with one person added or left out, and the difference of the two totals is that person's answer. With one person swapped, it is the difference of two answers. The page cannot see across sessions, so the group must not rerun a question with one person changed.
 - **The private key waits in local storage** between the K and the C, as an extractable key. Anything that can read this page's storage in that time can read it.
-- **Browsers.** The page needs X25519 in Web Crypto: Chrome 133, Edge 133, Firefox 130 or Safari 17, or newer.
 
 ## Prior art
 
