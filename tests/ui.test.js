@@ -527,3 +527,25 @@ test("after the starter's first Next only the current code says Post this", asyn
   await page.press("make");
   assert.equal(page.byId("start-code").hidden, false, "a new start code shows again");
 });
+
+test("once the result is shown, the person's own number, option and tick are cleared",
+  async () => {
+    const total = await loadPage(doneReply);
+    total.byId("answer").value = "48500";
+    total.byId("ready").checked = true;
+    await total.press("next");
+    assert.equal(total.calls[0].me.answer, "48500");
+    assert.equal(total.byId("answer").value, "");
+    // why the tick: on with no option chosen, a later Next on a poll would stop at "Choose one"
+    assert.equal(total.byId("ready").checked, false);
+    const job = { kind: "P", min: 0n, max: 1n, labels: ["Mon", "Wed"] };
+    const done = { job, total: null, counts: [1n, 0n], fingerprint: "AB12" };
+    const replies = [{ ...listReply(), job }, { ...doneReply(), job, result: done }];
+    const poll = await loadPage(() => replies.shift());
+    await poll.press("next");
+    const radios = () => poll.byId("choices").children.map((label) => label.children[0]);
+    radios()[0].checked = true;
+    await poll.press("next");
+    assert.equal(poll.byId("result").hidden, false);
+    assert.deepEqual(radios().map((radio) => radio.checked), [false, false]);
+  });

@@ -283,6 +283,15 @@ function hideAnswer() {
   page.shownJob = "";
 }
 
+// why: with the result in, the person's own answer is of no more use and should not stay on
+// screen; the options are built again with none chosen, and the tick goes so that a later Next
+// is not stopped for want of an option
+function clearAnswer() {
+  $("answer").value = "";
+  $("ready").checked = false;
+  page.shownJob = "";
+}
+
 // what a press brings into view: the code to post, else the result; a refusal about a field
 // has already moved focus to that field
 function viewTarget(out) {
@@ -309,6 +318,7 @@ function showOutcome(out, me) {
   // why: Leave ends the session in progress; with none, or with it done, it would do nothing
   const live = Boolean(out.job || out.step) && !out.result;
   for (const id of ["leave", "leave-hint"]) $(id).hidden = !live;
+  if (out.result) clearAnswer();
   if (out.job) showAnswer(out.job, out.members);
   else if (me.leave && !out.refusal) hideAnswer();
   // why: a refusal shown by its field leaves nothing else to show here
