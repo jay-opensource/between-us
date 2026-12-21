@@ -289,10 +289,12 @@ details.panel {
   display: block;
 }
 
+/* why baseline: when the summary wraps, its mark stays on the first line */
 summary {
   font: var(--section);
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  padding-block: var(--s1);
   gap: var(--s1);
   min-height: var(--tap);
   cursor: pointer;
