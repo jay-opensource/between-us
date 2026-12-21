@@ -158,6 +158,7 @@ async function pairKey(jwk, mine, other) {
 
 const slot = (s, field) => `bu:${s.sid}:${s.name}:${field}`;
 const forget = (s, ...fields) => fields.forEach((field) => s.store.del(slot(s, field)));
+const hasSlot = (s, field) => s.store.get(slot(s, field)) !== null;
 
 // why: chat and store text can be anything; what is not JSON comes back undefined, for the
 // caller to refuse in its own words
@@ -320,7 +321,7 @@ function blocking(s, { sid, name, kind }) {
 }
 
 // why: on the poster's own page a damaged code is a note when the page can give it again
-const givesBack = (s, kind) => s.store.get(slot(s, kind === "K" ? "key" : "r")) !== null;
+const givesBack = (s, kind) => hasSlot(s, kind === "K" ? "key" : "r");
 
 function checkDamaged(s, damaged) {
   const mineBack = (d) => d.name === s.name && givesBack(s, d.kind);
@@ -371,6 +372,13 @@ function notesOf(s, { codes, notes }) {
 const LEFT_NOTE = "You left this session. When someone posts a new start code, " +
   "paste the chat and press Next.";
 
+// why: the result deletes my key and R, so this mark is what tells an older copy of a finished
+// session's chat from a new session; it does not keep the session current (see currentSid)
+function finish(s) {
+  forget(s, "r", "key");
+  s.store.set(slot(s, "done"), "1");
+}
+
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
 
 async function walk(chatText, me, store) {
@@ -385,7 +393,7 @@ async function walk(chatText, me, store) {
   const done = n === 3 && !unrevealed.length;
   const next = await nextCode(s, me, done);
   const result = done ? await resultOf(s) : null;
-  if (result) forget(s, "r", "key");
+  if (result) finish(s);
   const step = { n, of: 3, waitingFor: n < 3 ? uncommitted : unrevealed };
   const members = s.members.map((m) => m.name);
   return { next, result, step, members, notes: notesOf(s, chat), job: s.job };
@@ -440,11 +448,12 @@ async function commit(s, me, keys) {
   return kept;
 }
 
-// why: my saved R was made when my K was in the chat, so a chat without my K is an older copy;
-// a key made for it would never be posted, or would be a second K, and stall the session
+// why: my saved R, or my mark of a finished session, was made when my K was in the chat, so a
+// chat without my K is an older copy; a key made for it would never be posted, or would be a
+// second K, and stall the session or turn its result into a refusal
 async function freshKeys(s) {
   const older = "This chat is older than your own codes; paste the whole chat, up to now.";
-  if (s.store.get(slot(s, "r")) !== null) refuse("old-chat", older);
+  if (hasSlot(s, "r") || hasSlot(s, "done")) refuse("old-chat", older);
   return keep(s, "key", await newKeys(), isKeys);
 }
 
@@ -461,8 +470,9 @@ async function nextCode(s, me, done) {
   if (keys) return me.ready ? commit(s, me, keys) : null;
   const [c, r] = (await savedCodes(s)) ?? [];
   const lost = "Your key and answer are not in this browser";
-  // why: with my R in the chat I have done my part; the step says who the session waits for
-  if (!c) return mine(s.reveals) ? null : restart("lost", lost);
+  // why: with my R in the chat, or this session finished here, I have done my part; the step
+  // says who the session waits for
+  if (!c) return mine(s.reveals) || hasSlot(s, "done") ? null : restart("lost", lost);
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
   const other = "Your commit in this browser is not the one in the chat";

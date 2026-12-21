@@ -35,7 +35,25 @@ test("after ana commits, an older chat is refused with her store unchanged", asy
   }
 });
 
-test("a key made on an older chat after a result is forgotten when the result shows again",
+test("after a result, an older chat holding only the start code makes no key", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], ["10", "20", "30"]);
+  await start(group, "rent", "T", { min: 0, max: 100 });
+  const older = group.chat;
+  await playOut(group);
+  const sid = await sidOf(group.chat);
+  for (const p of group.people) {
+    assert.deepEqual(p.store.keys(), [`bu:${sid}:${p.name}:done`]);
+    const out = await advance(older, { ...p, ready: false }, p.store);
+    assert.deepEqual([out.refusal, out.next], [OLD_CHAT, null]);
+    assert.deepEqual(p.store.keys(), [`bu:${sid}:${p.name}:done`]);
+  }
+  for (const out of await everyone(group, true)) {
+    assert.equal(out.result?.total, 60n, show(out));
+    assert.equal(out.next, null);
+  }
+});
+
+test("the mark of a finished session does not keep it current over a new start code",
   async () => {
     const group = makeGroup(["ana", "ben", "cy"], ["10", "20", "30"]);
     await start(group, "rent", "T", { min: 0, max: 100 });
@@ -45,14 +63,13 @@ test("a key made on an older chat after a result is forgotten when the result sh
     await advance(older, { ...ana, ready: false }, ana.store);
     post(group, "ben", (await startCode("rent", "ben", "T", { min: 0, max: 100 })).next);
     const sid = (await readChat(group.chat)).codes.at(-1).sid;
-    const [again] = await everyone(group, true);
-    assert.equal(again.result?.total, 60n, JSON.stringify(again.refusal));
-    assert.deepEqual(ana.store.keys(), []);
     for (const out of await everyone(group)) {
       assert.ok(out.next?.startsWith(`BU1.${sid}.`), show(out));
     }
+    const left = await advance(group.chat, { name: "ana", leave: true }, ana.store);
+    assert.equal(left.refusal, null);
+    assert.ok(ana.store.keys().some((key) => key.endsWith(":done")), ana.store.keys().join());
   });
-
 test("a stray saved slot does not keep me in an old session, and Leave is not needed",
   async () => {
     const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
