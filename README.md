@@ -15,8 +15,6 @@ You need only a browser.
 - Press "Play 4 people" at the top of the page. Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day, one job after another in one shared chat.
 - Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code in the shared chat and press "Next for everyone".
 
-<!-- screenshot after P5 -->
-
 ## Threat model in five lines
 
 1. Members are honest but curious. They follow the steps, and may try to learn more from what they see.
@@ -26,6 +24,8 @@ You need only a browser.
 5. Every member must reveal, or there is no result.
 
 The details are under [Limits](#limits).
+
+![The demo after Play 4 people: cy's and dee's panels each show the lunch poll's counts with the same stamped fingerprint, the shared chat holds only codes, and the two columns show the masked numbers the chat saw beside the total of 233000 that each person learned.](docs/screenshot.png)
 
 ## Inspiration
 
@@ -81,7 +81,7 @@ A session takes four kinds of code, each one line of text in the chat:
   anyone adds every R, and the masks cancel    result and fingerprint, the same for all
 ```
 
-The engine is `core.js`. The page calls `startCode` to make an S, and `advance(chatText, me, store)` each time someone presses Next. `advance` reads the whole pasted chat again and returns the next code to post, or the result. The only secrets are in `store`, the browser's local storage on that person's device. It holds their private key until their commit, then their reveal.
+The engine is `core.js`. The page calls `startCode` to make an S, and `advance(chatText, me, store)` each time someone presses Next. `advance` reads the whole pasted chat again and returns the next code to post, or the result. The only secrets are in `store`, the browser's local storage on that person's device. It holds their private key until their commit, then their reveal until the result. After the result it keeps only a small mark that the session is done, so an older copy of that chat makes no new key.
 
 A code looks like `BU1.<session>.<name>.<kind>.<fields>.<check>`. The check is the first 6 base64 characters of SHA-256 over the code. It catches a code damaged in copying. It proves nothing about who wrote the code, since anyone can recompute it.
 
@@ -192,7 +192,7 @@ A refusal about something you typed appears under that field. Any other refusal 
 
 If someone has gone, press "Leave this session" and start a new session without them. The button appears only while you are in a session, and the page then says "You left this session."
 
-To clear this browser, press "Forget everything" twice within 5 seconds. It deletes every key and answer Between Us saved here.
+To clear this browser, press "Forget everything" twice within 5 seconds. It deletes everything Between Us saved here: keys, reveals and the marks of finished sessions.
 
 The page also links to the self-test page, which checks the key maths in your browser.
 
@@ -203,29 +203,29 @@ Each refusal is one plain sentence. A refusal about another member's code names 
 The engine refuses:
 
 - a name that is not 1 to 20 letters, digits or dashes, or that holds a hidden character;
-- a name that does not start with a letter or a digit; <!-- check: fix-core -->
+- a name that does not start with a letter or a digit;
 - a session word that is not 1 to 20 small letters, digits or dashes;
-- a start with a bad job, range or option list (2 to 20 options that look different from each other), with a sentence that names the part to change; <!-- check: fix-core -->
+- a start with a bad job, range or option list (2 to 20 options that look different from each other), with a sentence that names the part to change;
 - options that hold characters that reverse the direction of text;
-- an option longer than 100 characters, and options that differ only in their spaces; <!-- check: fix-core -->
+- an option longer than 100 characters, and options that differ only in their spaces;
 - a range whose top is too big for the group, because n x max must stay below 2^63;
-- a chat with no start code, and a chat with more than 5,000 codes; <!-- check: fix-core -->
+- a chat with no start code, and a chat with more than 5,000 codes;
 - a key that is not 32 bytes and canonical, a random value that is not 16 bytes, two members sharing a key, and a key that gives an all-zero shared secret;
 - two different codes of one kind from one name in a session, such as two keys or two reveals;
-- an edited code of the current session, naming its poster, once the session is past the step that collects that kind of code: a key once anyone has committed, a commit once anyone has revealed, a reveal once every member has committed; <!-- check: fix-core -->
-- your own code edited in the chat, with its own sentence: post it again from your sent messages; <!-- check: fix-core -->
+- an edited code of the current session, naming its poster, once the session is past the step that collects that kind of code: a key once anyone has committed, a commit once anyone has revealed, a reveal once every member has committed;
+- your own code edited in the chat, with its own sentence: post it again from your sent messages;
 - a commit to another member list, and joining after the member list is fixed;
 - a group of fewer than 3 or more than 20;
 - an answer that is not a whole number in range, written in digits only;
 - a key in this browser that is not the one posted under your name, a commit in this browser that is not the one in the chat, and a key and answer no longer in this browser;
-- a chat older than your own codes: "This chat is older than your own codes; paste the whole chat, up to now."; <!-- check: fix-core -->
+- a chat older than your own codes: "This chat is older than your own codes; paste the whole chat, up to now.";
 - a reveal that does not match its commit, or that does not hold the right numbers;
 - a result that cannot be right: counts outside 0 to n or not adding up to n, or a total outside n x min to n x max;
-- saved data for the session that is damaged or does not match its own codes ("press Forget everything"). <!-- check: fix-core -->
+- saved data for the session that is damaged or does not match its own codes ("press Forget everything").
 
 The page refuses a browser without X25519 in Web Crypto. It names the first versions that have it, from MDN's browser compatibility data: Chrome 133, Edge 133, Firefox 130 or Safari 17.
 
-Some codes are left out with a note instead: a code whose name holds a hidden character (shown as its code point), codes from other sessions, codes from people who are not members, and a damaged code from a name with no intact key, commit or reveal in the session. A damaged start code, or a damaged code before its step is past, is also a note, so a junk line in the chat never blocks a session. <!-- check: fix-core -->
+Some codes are left out with a note instead: a code whose name holds a hidden character (shown as its code point), codes from other sessions, codes from people who are not members, and a damaged code from a name with no intact key, commit or reveal in the session. A damaged start code, or a damaged code before its step is past, is also a note, so a junk line in the chat never blocks a session.
 
 Any error nobody foresaw becomes one sentence: "Part of this chat could not be read; paste it again." No raw error comes out of `advance` or `startCode`.
 
@@ -248,14 +248,15 @@ The suite covers:
 - The demo, played in headless Chrome by `tests/smoke.test.js`: Play 4 people with every result worked out by hand, the two columns, See for yourself, both attacks, edited codes, a 320-pixel-wide window with no sideways scroll, and no console error.
 - A chi-square test that masked values are spread evenly over byte values when every answer is 0.
 - The self-test page `tests/selftest.test.html` in headless Chrome or Edge, which must show "ok".
+- Older copies of a chat, junk lines under a member's name, saved data changed by hand, names and options at their limits, and a paste of more than 5,000 codes (`tests/fixes.test.js`).
 - The saved test chats in `tests/fixture.json`, which must still give their saved results.
 - The code rules on every script in the root.
 
-The versions of the code that the review rounds broke on purpose now fail this suite. <!-- check: lead (no file in the repo shows this) -->
+A review round also changed the code on purpose, one change at a time, to see whether the tests noticed. The changes they missed now have tests, among them: the tick rule and Forget deleting only `bu:` items (`tests/ui.test.js`), no HTML insertion in `demo.js` (`tests/ui.test.js`), the demo attacker's +25000 and fresh salt (`tests/smoke.test.js`), a saved key with another random value, and who counts as having joined a session (`tests/fixes.test.js`).
 
 With no Chrome or Edge installed, the two browser tests (the self-test page and the demo) are skipped. One more test is skipped on purpose: it rewrites `tests/fixture.json`, and runs only when `BU_WRITE_FIXTURE=1` is set.
 
-Here, with Node 22.22.1 and other work running on the same computer, the 119 tests took 415 seconds, about 7 minutes. The 1,000 random groups took 411 of those seconds. <!-- check: count and time at step 4 -->
+Here, with Node 22.22.1 and other work running on the same computer, the 180 tests took 385 seconds, about 6.5 minutes: 179 passed and 1 was skipped on purpose. The 1,000 random groups took 380 of those seconds.
 
 The outside check needs Python 3.11 or newer and the standard library only. It recomputes every value of three saved sessions with its own X25519, and checks that 12 one-byte changes are each refused. It took about 1 second here:
 
@@ -272,7 +273,7 @@ The repository holds these files:
 - `core.js`: the engine. It reads codes and handles the keys, masks, commit, checks and result. It has no page access, so the same file runs in the page and in the Node tests.
 - `ui.js`: the real flow for one person: name, start a session, chat box, answer, Next, Copy and Share, Leave this session, Forget everything and the step line.
 - `demo.js`: "Play 4 people", the two columns, See for yourself, the two attacks and "Next for everyone".
-- `tests/`: the Node tests (`*.test.js`) and `test_group.js`, which plays a group through; `smoke.test.js`, which plays the demo in headless Chrome through `test_chrome.js`; `recompute_test.py`, the Python check, with `fixture.json`, made by `make-fixture.test.js`; the self-test page `selftest.test.html`, run by `selftest.test.js`.
+- `tests/`: the Node tests (`*.test.js`), among them `fixes.test.js` for the engine's edge cases, and `test_group.js`, which plays a group through; `smoke.test.js`, which plays the demo in headless Chrome through `test_chrome.js`; `recompute_test.py`, the Python check, with `fixture.json`, made by `make-fixture.test.js`; the self-test page `selftest.test.html`, run by `selftest.test.js`.
 - `.github/workflows/ci.yml`: the Node tests on Ubuntu, Windows and macOS, failing if no browser is there for the browser tests; the Python check on Python 3.11 and 3.x.
 - `.github/workflows/pages.yml`: publishes the page to GitHub Pages. It runs only when started by hand.
 
@@ -281,15 +282,15 @@ The repository holds these files:
 These choices shaped the code, each with its reason:
 
 - **One pure function re-reads the whole chat.** `advance` takes the chat text, the person and their store, and works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. A design built as a state machine, with a separate key vault and a general renderer, was rejected because it needed more code. Two ideas came from it: each saved item has one function that deletes it, and refusals are `{code, text}` objects, so tests check the code and not the wording.
-- **The chat is the whole state.** There is no server. `core.js` saves only each person's own key and reveal.
-- **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. With "the last start code" alone, a second session or a prank start code would strand anyone still finishing the first.
+- **The chat is the whole state.** There is no server. `core.js` saves only each person's own key, their reveal, and a mark for each finished session.
+- **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a small done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a second session or a prank start code would strand anyone still finishing the first.
 - **Plain codes, unambiguous hashes.** Fields are joined by dots, binary values are base64 without padding, and masked values are decimal. Every hash input is JSON of an array of strings. An earlier plan with base32 and length prefixes needed more code. JSON cannot be read two ways, and Python's `json.dumps` gives the same bytes.
 - **The engine refuses top-bit keys itself.** Web Crypto imports a public key with the top bit set (RFC 7748's vector 2 does exactly that). So `core.js` checks the spelling before it imports a key.
 - **One masked-sum function for every job.** A poll is a one-hot vector, and bands are a poll over ordered bands. Totals, polls and bands share every line of the crypto.
 - **A salted commit before any reveal.** It stops the last person to reveal from steering the result. The salt stops a few members from testing every answer against one person's commit.
 - **The key is deleted at the commit.** The R is fixed by then and needs no key. One answer per session holds by construction, so no list of used sessions and no time limit is needed.
 - **The first commit fixes the member list.** Everyone masks over the same list, and a key posted later changes nothing.
-- **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person or the browser. It is refused only once the session is past the step that collects that kind of code, so a junk line posted early never blocks a session. <!-- check: fix-core -->
+- **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person or the browser. It is refused only once the session is past the step that collects that kind of code, so a junk line posted early never blocks a session.
 - **No packages, classic scripts.** The page uses only Web Crypto. A module script does not run from a double-clicked file, so the scripts are classic, and the same `core.js` loads in Node.
 - **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine. CI fails if no browser is there for the self-test, so that test cannot skip in silence.
 - **Freestyle, not Sprint.** Every feature with readable code did not fit in Sprint's 300 lines, so the entry moved to Freestyle and kept polls, bands and the demo.
@@ -308,7 +309,7 @@ Between Us does not protect against everything:
 - **The result needs every member.** If one member never reveals, there is no result. The others leave the session and start a new one without them. If that person committed and the others revealed, they can already work out the others' total from the reveals, since they share a pair key with each. So the new session tells them nothing more.
 - **Two results over almost the same people give away the difference.** Run a question again with one person added or left out, and the difference of the two totals is that person's answer. With one person swapped, it is the difference of two answers. That includes a late reveal in a session that was restarted without that person. The page cannot see across sessions, so the group must not rerun a question with one person changed.
 - **A broken frame hides a code.** An edit that breaks the frame of a code, such as `BU1.`, a dot or the kind letter, makes it unreadable, the same as a deleted code. The page then waits for that person instead of naming them.
-- **An edited name field names that name.** If someone edits the name inside a code, the page names the edited name until the real person posts again. Names are whatever the codes say.
+- **An edited name field names that name.** If someone edits the name inside a code, the note names the edited name, and the session waits for the real poster until they post their code again. Names are whatever the codes say.
 - **Options can still look alike.** Hidden characters and characters that reverse text are refused. Letters from other scripts and right-to-left reordering are not: "Mon" and "Mоn" with a Cyrillic "о" look the same, and "א1" and "1א" both show as "1א".
 - **The private key waits in local storage** between the K and the C, as an extractable key. Anything that can read this page's storage in that time can read it.
 - **Browsers.** The page needs X25519 in Web Crypto: Chrome 133, Edge 133, Firefox 130 or Safari 17, or newer.
