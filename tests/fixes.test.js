@@ -411,3 +411,17 @@ test("after a result, an older chat with my K but not my R: old-chat, not a step
     assert.deepEqual(outs[1].refusal, OLD_CHAT);
     for (const out of [outs[0], outs[2]]) assert.deepEqual(out.step.waitingFor, ["ben"]);
   });
+
+test("my own K damaged after I made my C but before posting it: the own-code sentence",
+  async () => {
+    const group = makeGroup(["ann", "ben", "cat"], ["1", "2", "3"]);
+    await start(group, "ownk", "T", { min: 0, max: 9 });
+    for (const p of group.people) await turn(group, { ...p, ready: false });
+    const [ann] = group.people;
+    const made = await advance(group.chat, ann, ann.store);
+    assert.ok(made.next?.includes(".ann.C."), show(made));
+    await damage(group, "ann", "K");
+    const text = "Your own code in this session is damaged or was changed in the chat; " +
+      "post it again from your sent messages.";
+    assert.deepEqual((await advance(group.chat, ann, ann.store)).refusal, { code: "edited", text });
+  });

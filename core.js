@@ -325,12 +325,13 @@ function blocking(s, { sid, name, kind }) {
 // why: on the poster's own page a damaged code is a note when the page can give it again
 const givesBack = (s, kind) => hasSlot(s, kind === "K" ? "key" : "r");
 
+const OWN_EDITED = "Your own code in this session is damaged or was changed in the chat; " +
+  "post it again from your sent messages.";
+
 function checkDamaged(s, damaged) {
   const mineBack = (d) => d.name === s.name && givesBack(s, d.kind);
   const edited = damaged.find((d) => blocking(s, d) && !mineBack(d));
-  const own = "Your own code in this session is damaged or was changed in the chat; " +
-    "post it again from your sent messages.";
-  if (edited?.name === s.name) refuse("edited", own);
+  if (edited?.name === s.name) refuse("edited", OWN_EDITED);
   const text = "in this session is damaged or was changed; ask them to post it again.";
   if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
 }
@@ -344,7 +345,7 @@ const notTheList = (name) => `The keys in the chat do not match the member list 
 // order; the first C says how many of them are members and its list hash says which, so the
 // member list is fixed before anyone reveals and a key posted later changes nothing
 async function readSession({ codes, damaged }, name, store) {
-  const s = { sid: currentSid(codes, name, store), name, store };
+  const s = { sid: currentSid(codes, name, store), name, store, damaged };
   const own = codes.filter((c) => c.sid === s.sid);
   const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
   if (two) restart("twice", `${two.name} posted two ${KINDS[two.kind]} codes`);
@@ -456,7 +457,11 @@ const OLDER_CHAT = "This chat is older than your own codes; paste the whole chat
 // chat without my K is an older copy; a key made for it would never be posted, or would be a
 // second K, and stall the session or turn its result into a refusal
 async function freshKeys(s) {
-  if (hasSlot(s, "r") || hasSlot(s, "done")) refuse("old-chat", OLDER_CHAT);
+  const posted = hasSlot(s, "r") || hasSlot(s, "done");
+  const ownK = s.damaged.some((d) => d.sid === s.sid && d.name === s.name && d.kind === "K");
+  // why: my K is in the chat but damaged, so the chat is not older; I can post my K again
+  if (posted && ownK) refuse("edited", OWN_EDITED);
+  if (posted) refuse("old-chat", OLDER_CHAT);
   return keep(s, "key", await newKeys(), isKeys);
 }
 
