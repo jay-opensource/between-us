@@ -91,7 +91,8 @@ test("a junk line under a member's name never stops the session", async () => {
   }
 });
 
-test("a junk S or C under a member's name posted early is a note at every step, for all", async () => {
+test("a junk S or C under a member's name posted early is a note at every step, for all",
+  async () => {
   for (const kind of ["S", "C"]) {
     const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
     await start(group, "pay", "T", { min: 0, max: 100 });
@@ -339,4 +340,22 @@ test("options that differ only in the width of a gap are one option; look-alike 
     assert.equal((await startCode("t", "ana", "P", { labels: ["Mon", "M\u043En"] })).refusal,
       null);
     assert.equal((await startCode("t", "ana", "P", { labels: ["a b", "ab"] })).refusal, null);
+  });
+
+test("a finished session missing one R: the others are not told their key is lost",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    await playOut(group);
+    const { codes } = await readChat(group.chat);
+    const bens = codes.find((c) => c.kind === "R" && c.name === "ben").text;
+    // removed, or its session id changed, so it belongs to no session
+    const moved = group.chat.replace(bens, bens.replace("BU1.pay-", "BU1.pax-"));
+    for (const chat of [group.chat.replace(bens, ""), moved]) {
+      const outs = await everyone({ ...group, chat });
+      for (const out of [outs[0], ...outs.slice(2)]) {
+        assert.equal(out.refusal, null, show(out));
+        assert.deepEqual(out.step.waitingFor, ["ben"]);
+      }
+    }
   });

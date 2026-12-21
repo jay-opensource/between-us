@@ -460,7 +460,9 @@ async function nextCode(s, me, done) {
   if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? await freshKeys(s));
   if (keys) return me.ready ? commit(s, me, keys) : null;
   const [c, r] = (await savedCodes(s)) ?? [];
-  if (!c) restart("lost", "Your key and answer are not in this browser");
+  const lost = "Your key and answer are not in this browser";
+  // why: with my R in the chat I have done my part; the step says who the session waits for
+  if (!c) return mine(s.reveals) ? null : restart("lost", lost);
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
   const other = "Your commit in this browser is not the one in the chat";
