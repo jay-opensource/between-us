@@ -219,12 +219,14 @@ function showMask() {
   setLine($("any-hint"), answer ? "" : "Type a whole number of up to 18 digits.");
   const masked = answer ? code.fields[0].split("-").map(BigInt) : [];
   const masks = masked.map((value, i) => BigInt.asUintN(64, value - answer[i]));
-  const sums = masks.map((mask, i) => BigInt.asUintN(64, answer[i] + mask));
-  const line = (value, i) =>
-    `${labels?.[i] ?? ask}: mask = ${value} − ${answer[i]} (mod 2^64) = ${masks[i]}`;
+  const part = (i) => labels?.[i] ?? ask;
+  const line = (value, i) => `${part(i)}: mask = ${value} − ${answer[i]} (mod 2^64) = ${masks[i]}`;
   setList($("mask-lines"), masked.map(line));
-  const sum = `answer + mask = ${sums.join("-")}: exactly ${code.name}'s code`;
-  setLine($("mask-sum"), answer ? sum : "");
+  // one line per option: the code joins its numbers with dashes, which read as minus signs here
+  const sums = masks.map((mask, i) =>
+    `${part(i)}: answer + mask = ${BigInt.asUintN(64, answer[i] + mask)}`);
+  const end = `Exactly the number${labels ? "s" : ""} in ${code.name}'s code.`;
+  setList($("mask-sum"), answer ? [...sums, end] : []);
 }
 
 const lastSession = async (chatText) => {

@@ -482,6 +482,10 @@ a {
   gap: var(--s1);
 }
 
+#mask-sum {
+  list-style: none;
+}
+
 #saw li {
   justify-self: start;
   padding: var(--s1) var(--s15);

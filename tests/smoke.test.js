@@ -65,7 +65,7 @@ async function pick(browser, label, answer) {
     option.dispatchEvent(new Event("change"));
   })()`);
   return { lines: await browser.run(texts("#mask-lines li")),
-    sum: await browser.run(`document.getElementById("mask-sum").textContent`) };
+    sum: await browser.run(texts("#mask-sum li")) };
 }
 
 // each mask shown, added to the chosen answer mod 2^64, must give the code's number
@@ -147,11 +147,13 @@ test("the demo, played in a browser", options, async (t) => {
       const deeTotal = reveals.find((code) => code.name === "dee").fields[0];
       const total = await pick(browser, "dee, total", "12345");
       assertMasks(total, [12345n], [deeTotal]);
-      assert.equal(total.sum, `answer + mask = ${deeTotal}: exactly dee's code`);
+      assert.deepEqual(total.sum,
+        [`Pay: answer + mask = ${deeTotal}`, "Exactly the number in dee's code."]);
       const cyPoll = reveals.filter((code) => code.name === "cy")[2].fields[0];
       const poll = await pick(browser, "cy, poll", "2");
       assertMasks(poll, [0n, 0n, 1n], cyPoll.split("-"));
-      assert.equal(poll.sum, `answer + mask = ${cyPoll}: exactly cy's code`);
+      const sums = cyPoll.split("-").map((n, i) => `${["Mon", "Wed", "Fri"][i]}: answer + mask = ${n}`);
+      assert.deepEqual(poll.sum, [...sums, "Exactly the numbers in cy's code."]);
       });
 
     await t.test("Edit a code of an earlier session: every panel names its poster in a note",
