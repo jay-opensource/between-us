@@ -250,7 +250,8 @@ async function walk(chatText, me, store) {
   const result = done ? await resultOf(s) : null;
   if (result) forget(s, "r");
   const step = { n, of: 3, waitingFor: n < 3 ? uncommitted : unrevealed };
-  return { next, result, step, members: s.members.map((m) => m.name), notes: notesOf(s, chat) };
+  const members = s.members.map((m) => m.name);
+  return { next, result, step, members, notes: notesOf(s, chat), job: s.job };
 }
 
 // why any digits: the answer is never written into a code, so "05" can simply mean 5
@@ -357,7 +358,7 @@ async function summary(s, sum) {
 
 const refused = ({ code, text }) => ({ refusal: text ? { code, text } : BROKEN });
 const safely = async (work) => ({ next: null, result: null, step: null, members: [], refusal: null,
-  notes: [], ...(await work.catch(refused)) });
+  notes: [], job: null, ...(await work.catch(refused)) });
 const advance = (chatText, me, store) => safely(walk(chatText, me, store));
 const startCode = (word, name, job, options) => safely(makeStart(word, name, job, options));
 

@@ -247,7 +247,8 @@ test("nothing raw escapes advance: an unexpected error is one plain refusal", as
   const me = { name: "ana", answer: 1, ready: true };
   const out = await advance(group.chat, me, broken);
   refused(out, "broken");
-  assert.deepEqual(Object.keys(out), ["next", "result", "step", "members", "refusal", "notes"]);
+  const keys = ["next", "result", "step", "members", "refusal", "notes", "job"];
+  assert.deepEqual(Object.keys(out), keys);
 });
 
 test("pressing Next twice gives the same K, the same C and the same R", async () => {
@@ -478,4 +479,19 @@ test("a saved R whose C is not the one posted is refused, not revealed", async (
   const r = key.replace(/key$/, "r");
   ana.store.set(r, elsewhere.get(r));
   refused(await advance(group.chat, ana, ana.store), "other-commit");
+});
+
+test("advance returns the session's job, so the page can show the range or the options", async () => {
+  const poll = makeGroup(["ana", "ben", "cy"], [0, 1, 1]);
+  await start(poll, "lunch", "P", { labels: ["soup", "<b>salad</b>"] });
+  const first = await turn(poll, poll.people[0]);
+  assert.deepEqual(first.job, { kind: "P", labels: ["soup", "<b>salad</b>"] });
+  const total = makeGroup(["ana", "ben", "cy"], [5, 6, 7]);
+  await start(total, "pay", "T", { min: "5", max: "90" });
+  for (const out of (await playOut(total)).values()) {
+    assert.deepEqual(out.job, { kind: "T", min: 5n, max: 90n });
+  }
+  const out = await advance("no codes here", poll.people[0], memoryStore());
+  refused(out, "no-start");
+  assert.equal(out.job, null);
 });
