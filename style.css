@@ -78,11 +78,13 @@ main > .demo {
   grid-column: 1 / -1;
 }
 
+/* why normal: the page breaks long codes anywhere, but the title only between its words */
 h1 {
   font: var(--title);
   letter-spacing: -0.02em;
   margin: 0;
   text-wrap: balance;
+  overflow-wrap: normal;
 }
 
 /* the opening: the page's name and promise read through a window in the masks' tint */
@@ -544,8 +546,9 @@ a {
     padding: var(--s2);
   }
 
+  /* why 12vw: with text at 200%, "Between" alone would be wider than a phone */
   h1 {
-    font-size: 2.25rem;
+    font-size: min(2.25rem, 12vw);
   }
 
   /* why 16px: below it, Safari on an iPhone zooms the page when the box is tapped */
