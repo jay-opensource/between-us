@@ -188,7 +188,7 @@ Run the whole suite with one command. You need Node 22 or newer and no packages:
 node --test "tests/*.test.js"
 ```
 
-By default it runs 100 random groups and took about 33 seconds here (193 tests: 192 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
+By default it runs 100 random groups and took about 33 seconds here (194 tests: 193 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
 
 ```
 BU_LONG=1 node --test "tests/*.test.js"
