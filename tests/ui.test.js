@@ -475,6 +475,40 @@ test("Forget needs two presses, deletes only bu: keys and hides what it deleted"
   assert.equal(page.byId("answer-part").hidden, true);
 });
 
+test("Forget and Leave clear the typed answer, the tick and the chosen option", async () => {
+  const total = await loadPage(listReply);
+  total.type("chat", "c1");
+  total.type("name", "ana");
+  await total.press("next");
+  total.type("answer", "88888");
+  total.byId("ready").checked = true;
+  total.press("forget");
+  total.press("forget");
+  assert.equal(total.byId("answer").value, "", "Forget clears the number");
+  assert.equal(total.byId("ready").checked, false, "Forget clears the tick");
+  total.type("chat", "c2");
+  await total.press("next");
+  assert.equal(total.byId("answer").value, "", "the next question starts empty");
+  assert.equal(total.calls.at(-1).me.answer, "", "and Next sends no answer");
+  total.type("answer", "7");
+  total.byId("ready").checked = true;
+  await total.press("leave");
+  assert.equal(total.byId("answer").value, "", "Leave clears the number, even into another session");
+  assert.equal(total.byId("ready").checked, false);
+
+  const poll = await loadPage(() => ({ ...listReply(), job: { kind: "P", labels: ["a", "b"] } }));
+  poll.type("chat", "c1");
+  poll.type("name", "ana");
+  await poll.press("next");
+  const before = poll.byId("choices").children;
+  poll.press("forget");
+  poll.press("forget");
+  await poll.press("next");
+  const after = poll.byId("choices").children;
+  assert.equal(after.length, 2);
+  assert.ok(after.every((node, i) => node !== before[i]), "the options are built again, none chosen");
+});
+
 test("a press brings the code to post into view, else the result, else nothing", () => {
   const result = { fingerprint: "AB" };
   assert.equal(ui.viewTarget({ next: "BU1.k", result: null }), "next-code");

@@ -275,21 +275,22 @@ function showResult(result) {
   $("fingerprint").textContent = result.fingerprint;
 }
 
+// why: with the result in, or the session forgotten or left, the person's own answer is of no
+// more use and must not stay on screen or come back for the next question; the options are built
+// again with none chosen, and the tick goes so that a later Next is not stopped for want of an
+// option
+function clearAnswer() {
+  $("answer").value = "";
+  $("ready").checked = false;
+  page.shownJob = "";
+}
+
 // why hide: with no session left, the old list and answer controls would be for nothing
 function hideAnswer() {
   $("answer-part").hidden = true;
   page.job = null;
   page.shown = null;
-  page.shownJob = "";
-}
-
-// why: with the result in, the person's own answer is of no more use and should not stay on
-// screen; the options are built again with none chosen, and the tick goes so that a later Next
-// is not stopped for want of an option
-function clearAnswer() {
-  $("answer").value = "";
-  $("ready").checked = false;
-  page.shownJob = "";
+  clearAnswer();
 }
 
 // what a press brings into view: the code to post, else the result; a refusal about a field
@@ -318,7 +319,8 @@ function showOutcome(out, me) {
   // why: Leave ends the session in progress; with none, or with it done, it would do nothing
   const live = Boolean(out.job || out.step) && !out.result;
   for (const id of ["leave", "leave-hint"]) $(id).hidden = !live;
-  if (out.result) clearAnswer();
+  // why: Leave withdraws the answer even when a newer session is shown in its place
+  if (out.result || (me.leave && !out.refusal)) clearAnswer();
   if (out.job) showAnswer(out.job, out.members);
   else if (me.leave && !out.refusal) hideAnswer();
   // why: a refusal shown by its field leaves nothing else to show here
