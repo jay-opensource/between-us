@@ -14,7 +14,7 @@ jobs:
         with:
           node-version: 22
       # why: the browser test skips itself when no browser is found, so a missing one must fail here.
-      # GitHub's hosted images ship Chrome and Edge on all three systems, so CHROME_PATH is not needed:
+      # GitHub's hosted images ship Chrome on all three systems, so CHROME_PATH is not needed:
       # https://github.com/actions/runner-images/tree/main/images (ubuntu, windows, macos Readme files)
       - name: Check that a browser is installed
         run: node -e "process.exit(require('./tests/test_chrome.js').findBrowser() ? 0 : 1)"
