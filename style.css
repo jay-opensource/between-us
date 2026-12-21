@@ -520,6 +520,11 @@ a {
   border-radius: var(--s05) var(--round) var(--round) var(--round);
 }
 
+/* each number of a reveal on its own line under the name, never joined by a dash */
+#saw li > span {
+  display: block;
+}
+
 /* the demo's panels: 1 across on a phone, 2 from 640 wide, 4 from 1200 */
 @media (min-width: 40rem) {
   .people,

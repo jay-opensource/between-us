@@ -20,6 +20,7 @@ const LEARNED = {
   B: "under 50k: 1, 50k to 60k: 2, 60k to 70k: 0, over 70k: 1, Median band: 50k to 60k",
   P: "Mon: 1, Wed: 2, Fri: 1",
 };
+const BANDS = ["under 50k", "50k to 60k", "60k to 70k", "over 70k"];
 const SMALL = "With fewer than 5 people, the total says more about each person.";
 const CHANGED = "Refused: dee's reveal does not match their commit; start a new session.";
 const SAME_KEY = "Refused: ana and dee share a key; start a new session.";
@@ -129,10 +130,14 @@ test("the demo, played in a browser", options, async (t) => {
         const headings = await browser.run(texts("#after h3"));
         assert.deepEqual(headings.slice(0, 2), ["What the chat saw", "What each person learned"]);
         const reveals = codesIn(await chatOf(browser)).filter((code) => code.kind === "R");
-        const saw = await browser.run(texts("#saw li"));
-        assert.deepEqual(saw, reveals.map((code) => `${code.name}: ${code.fields[0]}`));
+        const saw = await browser.run(`[...document.querySelectorAll("#saw li")].map((li) =>
+          [li.dataset.who, ...[...li.children].map((part) => part.textContent)])`);
+        // the jobs play in this order, so reveals 0-3 are the total, 4-7 bands and 8-11 the poll
+        const labels = (i) => [["Pay"], BANDS, ["Mon", "Wed", "Fri"]][Math.floor(i / 4)];
+        assert.deepEqual(saw, reveals.map((code, i) => [code.name,
+          ...code.fields[0].split("-").map((number, k) => `${labels(i)[k]}: ${number}`)]));
         assert.equal(saw.length, 12);
-        const numbers = saw.flatMap((line) => line.split(": ")[1].split("-"));
+        const numbers = saw.flatMap(([, ...parts]) => parts.map((part) => part.split(": ")[1]));
         for (const number of numbers) {
           assert.ok(!PAY.includes(number) && BigInt(number) > 1n, `${number} shows an answer`);
         }

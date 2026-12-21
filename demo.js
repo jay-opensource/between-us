@@ -159,8 +159,17 @@ function jobBlock(record, lines, className) {
   return block;
 }
 
-const sawBlock = (record) => jobBlock(record,
-  record.reveals.map((code) => whoLine(code.name, `${code.name}: ${code.fields[0]}`)), "mono");
+// why a line per number, by its option: "a-b-c" as in the code reads like a subtraction
+function sawLine(record, code) {
+  const labels = record.job.options.labels ?? [record.job.ask];
+  const line = whoLine(code.name, code.name);
+  const numbers = code.fields[0].split("-");
+  line.append(...numbers.map((number, i) => partOf("span", "", `${labels[i]}: ${number}`)));
+  return line;
+}
+
+const sawBlock = (record) =>
+  jobBlock(record, record.reveals.map((code) => sawLine(record, code)), "mono");
 
 const learnedBlock = (record) => jobBlock(record, record.results.map((result, i) => {
   const lines = resultLines(result).join(", ");
