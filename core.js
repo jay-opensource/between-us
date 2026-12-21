@@ -265,8 +265,8 @@ function notesOf(s, { codes, notes }) {
 
 // why: with no newer start code the session just left would still be current, and reading it
 // would make a fresh key there or refuse for the key just deleted
-const LEFT = "You left this session. When someone posts a new start code, paste the chat and " +
-  "press Next.";
+const LEFT_NOTE = "You left this session. When someone posts a new start code, " +
+  "paste the chat and press Next.";
 
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
 
@@ -275,7 +275,7 @@ async function walk(chatText, me, store) {
   // a chat that is not text holds no codes, so it gets the plain "no start code" refusal
   const chat = await readChat(typeof chatText === "string" ? chatText : "");
   const left = me.leave === true ? leave(chat.codes, name, store) : null;
-  if (left && left === currentSid(chat.codes, name, store)) return { notes: [LEFT] };
+  if (left && left === currentSid(chat.codes, name, store)) return { notes: [LEFT_NOTE] };
   const s = await readSession(chat, name, store);
   const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];
   const n = !s.commits.length ? 1 : uncommitted.length ? 2 : 3;
