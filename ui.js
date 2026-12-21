@@ -85,6 +85,7 @@ function fieldFor(code, { make, total }) {
   if (!make && code === "bad-answer") return total ? "answer" : "choices";
   return "";
 }
+
 const membersLine = (members) =>
   (members.length ? `Members in the chat: ${members.join(", ")}` : "No keys in the chat yet.");
 const smallNote = (members) => ([3, 4].includes(members.length) ? SMALL_GROUP : "");
