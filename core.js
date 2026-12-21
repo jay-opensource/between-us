@@ -227,8 +227,10 @@ function nameOf(raw) {
 
 const labelsOf = (b64) => jsonOf(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
 // why: counts are read by their label, so labels must differ in what people see; hidden
-// characters, spaces at the ends and the Unicode spelling (NFC or not) are no difference
-const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").trim();
+// characters, spaces at the ends, the width of a gap and the Unicode spelling (NFC or not) are
+// no difference
+const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").replace(/\s+/gu, " ")
+  .trim();
 // why: a bidirectional control turns text around on screen ("\u202Eon" shows as "no"), so two
 // labels that differ could still look alike
 const BIDI = /\p{Bidi_Control}/u;

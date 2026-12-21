@@ -327,3 +327,16 @@ test("a typed range too big for any group says so without a group size", async (
   assert.equal((await startCode("w", "ana", "T", { min: 0, max: 3074457345618258602n }))
     .refusal, null);
 });
+
+test("options that differ only in the width of a gap are one option; look-alike letters are not",
+  async () => {
+    const alike = [["a b", "a  b"], ["a b", "a\tb"], ["a b", "a\u00A0b"], ["a b", "a\n b"]];
+    for (const labels of alike) {
+      const out = await startCode("t", "ana", "P", { labels: [...labels, "c"] });
+      assert.equal(out.refusal?.code, "bad-start", JSON.stringify(labels));
+    }
+    // a Cyrillic "о" is another letter to the code: a known limit, named in the README
+    assert.equal((await startCode("t", "ana", "P", { labels: ["Mon", "M\u043En"] })).refusal,
+      null);
+    assert.equal((await startCode("t", "ana", "P", { labels: ["a b", "ab"] })).refusal, null);
+  });
