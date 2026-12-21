@@ -1,34 +1,50 @@
 /* The Look: every size, colour and space the page uses, in one place */
 :root {
   --font: system-ui, sans-serif;
-  --mono: ui-monospace, monospace;
-  --heading: 600 1.75rem/1.2 var(--font);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --title: 800 2.75rem/1.05 var(--font);
+  --heading: 700 1.375rem/1.2 var(--font);
   --section: 600 1.125rem/1.3 var(--font);
+  --lead: 400 1.125rem/1.5 var(--font);
   --body: 400 1rem/1.5 var(--font);
   --label: 600 0.875rem/1.5 var(--font);
-  --code: 400 0.8125rem/1.5 var(--mono);
-  --page: #F7F7F4;
+  --code: 400 0.8125rem/1.6 var(--mono);
+  --page: #F3EFE8;
   --panel: #FFFFFF;
-  --code-bg: #F0F1F3;
-  --text: #1B1C1F;
-  --text-2: #55595F;
-  --action: #1F57A8;
+  --thread: #E6DFD3;
+  --bubble: #D8F0E2;
+  --code-bg: #F1EDE6;
+  --text: #1E1C1A;
+  --text-2: #5A544D;
+  --action: #0B6B5D;
   --on-action: #FFFFFF;
   --refused: #A3261E;
   --refused-bg: #FCEDEB;
   --result: #1D6B3A;
-  --result-bg: #E8F4EC;
-  --line: #C9CCD1;
-  --edge: #8A8F96;
+  --result-bg: #E6F3EA;
+  --line: #D9D2C6;
+  --edge: #8C857B;
+  --ana: #B23A1E;
+  --ben: #8A5A00;
+  --cy: #1F5F9E;
+  --dee: #8C2F6E;
+  --s05: 4px;
   --s1: 8px;
+  --s15: 12px;
   --s2: 16px;
   --s3: 24px;
   --s4: 32px;
-  --corner: 6px;
+  --s6: 48px;
+  --corner: 8px;
+  --round: 18px;
   --tap: 44px;
   --hair: 1px;
   --ring: 2px;
+  --dot: 0.75rem;
   --reading: 70ch;
+  --tint-mark: #CDBFAA;
+  /* the security tint inside a pay envelope, drawn with the masks' own + and − */
+  --tint: var(--thread) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath fill='%23CDBFAA' d='M5 2h2v3h3v2H7v3H5V7H2V5h3zM16 20h8v2h-8z'/%3E%3C/svg%3E");
 }
 
 [hidden] {
@@ -63,14 +79,53 @@ main > .demo {
 }
 
 h1 {
-  font: var(--heading);
-  margin: 0 0 var(--s1);
+  font: var(--title);
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-wrap: balance;
 }
 
-h2,
+/* the opening: the page's name and promise read through a window in the masks' tint */
+main > header {
+  grid-column: 1 / -1;
+  padding: var(--s4);
+  background: var(--tint);
+  border-radius: var(--round);
+}
+
+main > header > * {
+  box-sizing: border-box;
+  width: min(100%, 38rem);
+  padding: var(--s3) var(--s3) 0;
+  background: var(--panel);
+}
+
+main > header > :first-child {
+  border-radius: var(--corner) var(--corner) 0 0;
+}
+
+main > header > :last-child {
+  padding-bottom: var(--s3);
+  border-radius: 0 0 var(--corner) var(--corner);
+}
+
+main > header > p {
+  font: var(--lead);
+}
+
+h2 {
+  font: var(--heading);
+  margin: 0;
+  text-wrap: balance;
+}
+
 h3 {
   font: var(--section);
   margin: 0;
+}
+
+main > h2 {
+  margin-top: var(--s6);
 }
 
 p,
@@ -117,6 +172,7 @@ fieldset,
 .demo > header {
   display: grid;
   gap: var(--s1);
+  max-width: var(--reading);
 }
 
 .demo p {
@@ -194,6 +250,10 @@ button {
   cursor: pointer;
 }
 
+button:hover {
+  filter: brightness(0.92);
+}
+
 button.second {
   color: var(--action);
   background: var(--panel);
@@ -204,6 +264,7 @@ button:disabled {
   background: var(--code-bg);
   border-color: var(--line);
   cursor: not-allowed;
+  filter: none;
 }
 
 .panel > button {
@@ -213,6 +274,14 @@ button:disabled {
 .next {
   justify-self: start;
   padding: 0 var(--s4);
+}
+
+/* Play is the send button of the demo: the one big round control on the first screen */
+#play {
+  min-height: calc(var(--tap) + var(--s1));
+  padding: 0 var(--s4);
+  font-size: 1.125rem;
+  border-radius: var(--round);
 }
 
 details.panel {
@@ -245,10 +314,11 @@ a {
   font: var(--code);
 }
 
+/* a code you post is your own message: a sent bubble, square at the corner it comes from */
 .code {
   padding: var(--s1) var(--s2);
-  background: var(--code-bg);
-  border-radius: var(--corner);
+  background: var(--bubble);
+  border-radius: var(--round) var(--round) var(--s05) var(--round);
 }
 
 .refused,
@@ -272,6 +342,124 @@ a {
   font-weight: 600;
 }
 
+/* the fingerprint is a rubber stamp: the same mark on every person's result */
+#fingerprint,
+.people .result > .mono {
+  justify-self: start;
+  padding: var(--s05) var(--s1);
+  background: var(--panel);
+  border: var(--ring) solid var(--result);
+  border-radius: var(--corner);
+  transform: rotate(-1.5deg);
+}
+
+#fingerprint {
+  display: inline-block;
+  font: 600 1.125rem/1.4 var(--mono);
+  letter-spacing: 0.06em;
+}
+
+/* the four people: each keeps one colour, on their panel and on every line about them */
+.people > :nth-child(1),
+[data-who="ana"] {
+  --who: var(--ana);
+}
+
+.people > :nth-child(2),
+[data-who="ben"] {
+  --who: var(--ben);
+}
+
+.people > :nth-child(3),
+[data-who="cy"] {
+  --who: var(--cy);
+}
+
+.people > :nth-child(4),
+[data-who="dee"] {
+  --who: var(--dee);
+}
+
+.people h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--who);
+}
+
+.people h3::before,
+[data-who]::before {
+  content: "";
+  flex: none;
+  display: inline-block;
+  width: var(--dot);
+  height: var(--dot);
+  margin-right: var(--s1);
+  border-radius: 50%;
+  background: var(--who);
+}
+
+.people h3::before {
+  margin-right: 0;
+}
+
+/* before the first Play the people are a short row of names, so the first screen shows it all */
+.people p:empty {
+  display: none;
+}
+
+.demo:not([data-state]) .people {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.demo:not([data-state]) .people > .panel {
+  padding-block: var(--s2);
+}
+
+/* the shared chat looks like a chat: the thread's own colour, one code per line */
+#demo-chat {
+  font: var(--code);
+  line-height: 1.75;
+  background: var(--thread);
+}
+
+#demo-chat::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+/* what the chat saw: sealed in the tint, each reveal code an incoming bubble read through it */
+.columns > :first-child {
+  background: var(--tint);
+  border-color: var(--thread);
+}
+
+.columns > :first-child > :is(h3, p),
+#saw .word {
+  justify-self: start;
+  padding: var(--s05) var(--s1);
+  background: var(--panel);
+  border-radius: var(--corner);
+}
+
+#saw ul,
+#learned ul,
+#answer-outcome,
+#key-outcome,
+#edit-outcome {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+}
+
+#saw li {
+  justify-self: start;
+  padding: var(--s1) var(--s15);
+  background: var(--panel);
+  border-radius: var(--s05) var(--round) var(--round) var(--round);
+}
+
 /* the demo's panels: 1 across on a phone, 2 from 640 wide, 4 from 1200 */
 @media (min-width: 40rem) {
   .people,
@@ -280,19 +468,56 @@ a {
   }
 }
 
+/* wide: the people on the left and the chat they share on the right, as in a chat app */
 @media (min-width: 75rem) {
-  .people {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* why the last row is 1fr: a chat taller than the people grows only that row, so the
+     items on the left keep their spacing */
+  .demo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto) 1fr;
+    column-gap: var(--s3);
+  }
+
+  .demo > * {
+    grid-column: 1;
+  }
+
+  .demo > .field {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    grid-template-rows: auto minmax(16rem, 1fr);
+  }
+
+  /* the chat fills its column here, so it has no resize handle to fight that */
+  #demo-chat {
+    height: 100%;
+    resize: none;
+  }
+
+  .demo > #after {
+    grid-column: 1 / -1;
   }
 }
 
-/* phone width: the page edge and the panels go from 24 to 16 */
+/* phone width: the page edge and the panels go from 24 to 16, the title steps down */
 @media (max-width: 30rem) {
   main {
     padding: var(--s2);
   }
 
+  main > header {
+    padding: var(--s2);
+  }
+
+  main > header > * {
+    padding-inline: var(--s2);
+  }
+
   .panel {
     padding: var(--s2);
+  }
+
+  h1 {
+    font-size: 2.25rem;
   }
 }
