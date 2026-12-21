@@ -26,7 +26,6 @@
   --s4: 32px;
   --corner: 6px;
   --tap: 44px;
-  --box: 24px;
   --hair: 1px;
   --ring: 2px;
   --reading: 70ch;
@@ -150,8 +149,8 @@ textarea {
 
 .check input {
   flex: none;
-  width: var(--box);
-  height: var(--box);
+  width: var(--s3);
+  height: var(--s3);
   min-height: 0;
   margin: 0;
   accent-color: var(--action);
