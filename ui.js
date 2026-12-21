@@ -315,6 +315,15 @@ function showOutcome(out, me) {
   bringIntoView(viewTarget(out));
 }
 
+// why: once a Next has found a session in a chat that holds the start code, that code is posted,
+// and its "Post this" would stand beside the one for the code to post now
+const startPosted = (job, code, chat) => Boolean(job) && code !== "" && chat.includes(code);
+
+function hideStartCode(job, chat) {
+  const box = $("start-code");
+  if (startPosted(job, box.querySelector("[data-code]").textContent, chat)) box.hidden = true;
+}
+
 function syncTick() {
   const view = tickView($("ready").checked, $("chat").value, $("name").value, page.shown);
   $("ready").checked = view.checked;
@@ -336,6 +345,7 @@ async function pressNext(leave) {
   await new Promise((done) => setTimeout(done, PAINT_MS));
   const out = await advance(typed.chat, me, page.store);
   setBusy(false);
+  hideStartCode(out.job, typed.chat);
   showOutcome(out, me);
   if (!out.refusal) setLine($("start-refusal"), "");
   // why: a tick that did not count was for a list this press has just replaced
@@ -412,4 +422,4 @@ if (typeof document === "object") openPage();
 if (typeof module === "object") module.exports = { tickView, meOf, leaveLine, capNotes, stepLine,
   todoLine, resultLines, refusalLine, fieldFor, membersLine, smallNote, rangeLine, linesOf,
   missingChoice, localStore, forgetAll, forgetPress, canMakeKeys, choiceOf, textElement,
-  viewTarget };
+  viewTarget, startPosted };

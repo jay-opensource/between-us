@@ -492,3 +492,25 @@ test("a Next that gives a code to post scrolls to it and moves focus to its Copy
     assert.equal(page.byId("result").scrolled, undefined);
   }
 });
+
+test("the start code goes once a Next finds a session in a chat that holds it", () => {
+  const job = { kind: "T" };
+  assert.equal(ui.startPosted(job, "BU1.s", "[9:00] ana: BU1.s"), true);
+  assert.equal(ui.startPosted(null, "BU1.s", "[9:00] ana: BU1.s"), false, "no session found");
+  assert.equal(ui.startPosted(job, "BU1.s", "[9:00] ana: BU1.old"), false, "not posted yet");
+  assert.equal(ui.startPosted(job, "", "anything"), false, "no start code made");
+});
+
+test("after the starter's first Next only the current code says Post this", async () => {
+  const page = await loadPage(listReply, () => ({ next: "BU1.start" }));
+  await page.press("make");
+  assert.equal(page.byId("start-code").hidden, false);
+  page.type("chat", "[9:00] ben: hi");
+  await page.press("next");
+  assert.equal(page.byId("start-code").hidden, false, "the chat does not hold it yet");
+  page.type("chat", "[9:00] ana: BU1.start");
+  await page.press("next");
+  assert.equal(page.byId("start-code").hidden, true);
+  await page.press("make");
+  assert.equal(page.byId("start-code").hidden, false, "a new start code shows again");
+});
