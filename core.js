@@ -41,7 +41,8 @@ const randomB64 = (size) => toB64(crypto.getRandomValues(new Uint8Array(size)));
 
 // why: one spelling per value, so a copied key cannot pass as new by changing its unused bits
 function fromB64(text) {
-  const bytes = Uint8Array.from(B64.test(text) ? atob(text) : "", (char) => char.charCodeAt(0));
+  const binary = B64.test(text) ? atob(text) : "";
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   return toB64(bytes) === text ? bytes : null;
 }
 
@@ -99,7 +100,8 @@ const CODES_MAX = 5000;
 function codeShaped(chat) {
   const found = new Set();
   const many = "This chat holds more than 5,000 codes; paste only the part with this session.";
-  for (const [text] of chat.normalize("NFC").matchAll(new RegExp(CODE, "gu"))) {
+  const matches = chat.normalize("NFC").matchAll(new RegExp(CODE, "gu"));
+  for (const [text] of matches) {
     found.add(text);
     if (found.size > CODES_MAX) refuse("too-many", many);
   }
@@ -114,13 +116,16 @@ async function readChat(chat) {
   const codes = new Map(read.filter(Boolean).map((code) => [code.text, code]));
   const unread = found.filter((_, i) => !read[i]).map((text) => CODE.exec(text));
   const notes = unread.map(([, , name]) => leftOutNote(name));
-  const damaged = unread.filter(([, , name]) => !unshown(name))
-    .map(([, sid, name, kind]) => ({ sid, name, kind }));
+  // why: codeIn leaves out every code whose name shows blank or like another, check or no
+  // check, so such a code is never counted as damaged
+  const shown = unread.filter(([, , name]) => !unshown(name));
+  const damaged = shown.map(([, sid, name, kind]) => ({ sid, name, kind }));
   return { codes: [...codes.values()], notes, damaged };
 }
 
-// why: X25519 ignores the top bit and reduces mod p, so a key has other spellings that would
-// pass the same-key check; read as 256 bits, only the spelling below p (top bit clear) gets in
+// why: X25519 ignores the top bit and reduces mod p (FIELD_PRIME), so a key has other spellings
+// that would pass the same-key check; read as 256 bits, only the spelling below p (top bit clear)
+// gets in. The bytes are little-endian, so they are reversed to read as one number
 function canonical(bytes) {
   if (bytes?.length !== 32) return false;
   return BigInt(`0x${hexOf(bytes.toReversed())}`) < FIELD_PRIME;
@@ -143,7 +148,8 @@ function checkKeys(keyCodes) {
 async function newKeys() {
   const { privateKey, publicKey } = await crypto.subtle.generateKey(X25519, true, ["deriveBits"]);
   const pub = toB64(await crypto.subtle.exportKey("raw", publicKey));
-  return { jwk: await crypto.subtle.exportKey("jwk", privateKey), pub, rand: randomB64(16) };
+  const jwk = await crypto.subtle.exportKey("jwk", privateKey);
+  return { jwk, pub, rand: randomB64(16) };
 }
 
 const keyCode = (sid, name, keys) => makeCode(sid, name, "K", [keys.pub, keys.rand]);
@@ -151,7 +157,10 @@ const byName = (a, b) => compareNames(a.name, b.name);
 function memberFields(members) {
   return members.toSorted(byName).flatMap((member) => [member.name, member.pub, member.rand]);
 }
-const listHash = async (members) => toB64((await hashOf(memberFields(members))).slice(0, 16));
+async function listHash(members) {
+  const hash = await hashOf(memberFields(members));
+  return toB64(hash.slice(0, 16));
+}
 
 // why: the names, keys and random values go into the hash with the shared secret, so a key
 // copied or posted under another name gives another pair key and so other masks
@@ -211,13 +220,15 @@ const BASE_POINT = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 9 : 0));
 async function keyHolds({ jwk, pub }) {
   const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
   const base = await crypto.subtle.importKey("raw", BASE_POINT, X25519, true, []);
-  return toB64(await crypto.subtle.deriveBits({ ...X25519, public: base }, own, 256)) === pub;
+  const shared = await crypto.subtle.deriveBits({ ...X25519, public: base }, own, 256);
+  return toB64(shared) === pub;
 }
 
 async function savedKeys(session) {
   const keys = saved(session, "key", isKeys);
-  const holds = keys && await keyHolds(keys).catch(() => false);
-  return keys === null || holds ? keys : refuse("damaged", DAMAGED);
+  if (keys === null) return null;
+  const holds = await keyHolds(keys).catch(() => false);
+  return holds ? keys : refuse("damaged", DAMAGED);
 }
 
 // why: the saved C and R are posted as they are, so they must read back as my own codes
@@ -241,12 +252,18 @@ function nameOf(raw) {
   return TYPED_NAME.test(name) ? name : refuse("bad-name", text);
 }
 
-const labelsOf = (b64) => jsonOf(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
+// why "null": a field that is not base64 then reads as no labels, which isLabels refuses
+function labelsOf(b64) {
+  const bytes = fromB64(b64) ?? utf8("null");
+  return jsonOf(new TextDecoder().decode(bytes));
+}
 // why: counts are read by their label, so labels must differ in what people see; hidden
 // characters, spaces at the ends, the width of a gap and the Unicode spelling (NFC or not) are
 // no difference
-const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").replace(/\s+/gu, " ")
-  .trim();
+function shownAs(label) {
+  const visible = label.normalize("NFC").replace(ALL_HIDDEN, "");
+  return visible.replace(/\s+/gu, " ").trim();
+}
 // why: a bidirectional control turns text around on screen ("\u202Eon" shows as "no"), so two
 // labels that differ could still look alike
 const BIDI = /\p{Bidi_Control}/u;
@@ -265,13 +282,20 @@ function seenLength(label) {
 }
 const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" &&
   !BIDI.test(label) && seenLength(label) <= OPTION_MAX;
-const isLabels = (labels) => Array.isArray(labels) && labels.length >= 2 && labels.length <= 20 &&
-  labels.every(isLabel) && new Set(labels.map(shownAs)).size === labels.length;
+const hasOptionCount = (labels) =>
+  Array.isArray(labels) && labels.length >= 2 && labels.length <= 20;
+function isLabels(labels) {
+  if (!hasOptionCount(labels) || !labels.every(isLabel)) return false;
+  return new Set(labels.map(shownAs)).size === labels.length;
+}
 
+// why -1: a field that is not a whole number then fails the range check
 function jobOf([kind, ...rest]) {
   const [min, max] = rest.map((field) => (WHOLE.test(field) ? BigInt(field) : -1n));
-  if (kind === "T" && rest.length === 2 && min >= 0n && min <= max) return { kind, min, max };
-  const labels = ["P", "B"].includes(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
+  const isRange = kind === "T" && rest.length === 2 && min >= 0n && min <= max;
+  if (isRange) return { kind, min, max };
+  const isList = ["P", "B"].includes(kind) && rest.length === 1;
+  const labels = isList ? labelsOf(rest[0]) : null;
   return isLabels(labels) ? { kind, labels } : null;
 }
 
@@ -284,11 +308,10 @@ function startProblem([kind, ...rest]) {
   if (!["T", "P", "B"].includes(kind)) return "Choose a job: Total, Poll or Spread over bands.";
   if (kind === "T") return rangeProblem(rest);
   const labels = labelsOf(rest[0]);
-  const long = (label) => typeof label === "string" && seenLength(label) > OPTION_MAX;
-  const count = Array.isArray(labels) && labels.length >= 2 && labels.length <= 20;
+  const isTooLong = (label) => typeof label === "string" && seenLength(label) > OPTION_MAX;
   const tooLong = `An option is at most ${OPTION_MAX} characters; shorten the long one.`;
-  if (!count) return "Give 2 to 20 options, one per line.";
-  if (labels.some(long)) return tooLong;
+  if (!hasOptionCount(labels)) return "Give 2 to 20 options, one per line.";
+  if (labels.some(isTooLong)) return tooLong;
   return "Each option needs text that shows, with no characters that turn text around, " +
     "and no two may look alike.";
 }
@@ -309,7 +332,9 @@ async function makeStart(word, name, job, options) {
     "use a smaller one.";
   // why 3: the smallest group, so a range too big for 3 people is too big for any group
   if (!fitsTop(checked, 3)) refuse("too-big", big);
-  const sid = `${word}-${randomB64(12).replace(/[+/]/g, "").slice(0, 4)}`;
+  // why: + and / are dropped because SID allows only letters and digits after the word
+  const suffix = randomB64(12).replace(/[+/]/g, "").slice(0, 4);
+  const sid = `${word}-${suffix}`;
   return { next: await makeCode(sid, nameOf(name), "S", fields) };
 }
 
@@ -341,12 +366,14 @@ function leave(codes, name, store) {
 function blocking(session, { sid, name, kind }) {
   const has = (list) => Boolean(named(list, name));
   const lists = { K: session.keys, C: session.commits, R: session.reveals };
-  const past = { K: session.commits.length > 0, C: session.reveals.length > 0,
-    R: !missing(session.commits, session.members).length };
+  if (sid !== session.sid || !(kind in lists)) return false;
+  const allCommitted = !missing(session.commits, session.members).length;
+  const stepOver = { K: session.commits.length > 0, C: session.reveals.length > 0,
+    R: allCommitted };
   // why members, not every intact K: a K posted after the first C is left out, so it is no
   // more joining than a junk line; a member whose own K was damaged still has a C or an R
   const joined = has(session.members) || has(session.commits) || has(session.reveals);
-  return sid === session.sid && kind in lists && past[kind] && joined && !has(lists[kind]);
+  return stepOver[kind] && joined && !has(lists[kind]);
 }
 
 // why: on the poster's own page a damaged code is a note when the page can give it again
@@ -368,9 +395,10 @@ function checkDamaged(session, damaged) {
 const notTheList = (name) => `The keys in the chat do not match the member list in ${name}'s ` +
   `commit: a key code is missing or changed, or ${name} committed to another list`;
 
-function refuseRepeats(codes) {
-  const sameSlot = (a, b) => a.kind === b.kind && a.name === b.name;
-  const repeat = codes.find((code, i) => codes.findIndex((other) => sameSlot(other, code)) < i);
+function checkNoRepeats(codes) {
+  const sameAuthorKind = (a, b) => a.kind === b.kind && a.name === b.name;
+  const firstAt = (code) => codes.findIndex((other) => sameAuthorKind(other, code));
+  const repeat = codes.find((code, i) => firstAt(code) < i);
   if (repeat) restart("twice", `${repeat.name} posted two ${KINDS[repeat.kind]} codes`);
 }
 
@@ -387,7 +415,7 @@ function checkCommitLists(session) {
 async function readSession({ codes, damaged }, name, store) {
   const sid = currentSid(codes, name, store);
   const own = codes.filter((code) => code.sid === sid);
-  refuseRepeats(own);
+  checkNoRepeats(own);
   const ofKind = (kind) => own.filter((code) => code.kind === kind);
   const session = { sid, name, store, damaged, start: ofKind("S")[0], keys: ofKind("K"),
     commits: ofKind("C"), reveals: ofKind("R") };
@@ -428,6 +456,13 @@ function missing(codes, members) {
   return absent.map((member) => member.name);
 }
 
+// why: the first C fixes the member list, so step 1 (keys) lasts until then; step 2 collects
+// the commits and step 3 the reveals
+function stepOf(session, uncommitted) {
+  if (!session.commits.length) return 1;
+  return uncommitted.length ? 2 : 3;
+}
+
 async function walk(chatText, me, store) {
   const name = nameOf(me?.name);
   // a chat that is not text holds no codes, so it gets the plain "no start code" refusal
@@ -437,7 +472,7 @@ async function walk(chatText, me, store) {
   const session = await readSession(chat, name, store);
   const uncommitted = missing(session.commits, session.members);
   const unrevealed = missing(session.reveals, session.members);
-  const stepNumber = !session.commits.length ? 1 : uncommitted.length ? 2 : 3;
+  const stepNumber = stepOf(session, uncommitted);
   const done = stepNumber === 3 && !unrevealed.length;
   const next = await nextCode(session, me, done);
   const result = done ? await resultOf(session) : null;
@@ -454,7 +489,8 @@ function vectorOf(job, answer) {
   const [low, high] = job.labels ? [0n, BigInt(job.labels.length - 1)] : [job.min, job.max];
   const text = `Type a whole number from ${low} to ${high}, digits only.`;
   if (value < low || value > high) refuse("bad-answer", text);
-  return job.labels ? job.labels.map((_, i) => BigInt(BigInt(i) === value)) : [value];
+  // why one-hot: an answer is a 1 in its option's place, so the summed vectors count each option
+  return job.labels ? job.labels.map((_, i) => (BigInt(i) === value ? 1n : 0n)) : [value];
 }
 
 // why: in each pair one member adds the mask and the other subtracts it, so in the sum of all
@@ -463,8 +499,10 @@ const addVectors = (vector, other, sign) =>
   vector.map((value, i) => BigInt.asUintN(64, value + sign * other[i]));
 
 async function masksOf(key, context, size) {
-  const mac = (_, i) => crypto.subtle.sign("HMAC", key, utf8(JSON.stringify([...context, `${i}`])));
-  const macs = await Promise.all(Array.from({ length: size }, mac));
+  const input = (i) => utf8(JSON.stringify([...context, `${i}`]));
+  const macOf = (_, i) => crypto.subtle.sign("HMAC", key, input(i));
+  const macs = await Promise.all(Array.from({ length: size }, macOf));
+  // why 8 bytes: a mask is a number mod 2^64, like every value it hides
   return macs.map((bytes) => new DataView(bytes).getBigUint64(0));
 }
 
@@ -476,11 +514,14 @@ const commitOf = async ({ sid, name, fields: [masked, salt] }) =>
 async function maskAnswer(session, keys, answer) {
   const mine = { ...keys, name: session.name };
   const context = [session.sid, session.hash, session.job.kind];
+  const peers = session.members.filter((member) => member.name !== session.name);
   let masked = answer;
-  for (const peer of session.members.filter((member) => member.name !== session.name)) {
+  for (const peer of peers) {
     const pair = await pairKey(keys.jwk, mine, peer);
     const masks = await masksOf(pair, context, masked.length);
-    masked = addVectors(masked, masks, compareNames(session.name, peer.name) < 0 ? 1n : -1n);
+    // why name order: both members of a pair sort the two names alike, so exactly one adds
+    const sign = compareNames(session.name, peer.name) < 0 ? 1n : -1n;
+    masked = addVectors(masked, masks, sign);
   }
   return masked;
 }
@@ -492,17 +533,18 @@ async function maskAnswer(session, keys, answer) {
 // may have made its own C meanwhile, with another salt; the first C and R written are kept
 async function commit(session, me, keys) {
   const posted = named(session.members, session.name);
-  const other = "Your key in this browser is not the one posted in the chat";
-  if (keys.pub !== posted.pub || keys.rand !== posted.rand) restart("other-key", other);
+  const otherKey = "Your key in this browser is not the one posted in the chat";
+  if (keys.pub !== posted.pub || keys.rand !== posted.rand) restart("other-key", otherKey);
   const count = session.members.length;
-  const size = `A session needs 3 to 20 people; this one has ${count}.`;
-  if (count < 3 || count > 20) refuse("group-size", size);
+  const sizeText = `A session needs 3 to 20 people; this one has ${count}.`;
+  if (count < 3 || count > 20) refuse("group-size", sizeText);
   checkTop(session.job, count);
-  const masked = await maskAnswer(session, keys, vectorOf(session.job, me.answer));
+  const answer = vectorOf(session.job, me.answer);
+  const masked = await maskAnswer(session, keys, answer);
   const revealFields = [masked.join("-"), randomB64(16)];
   const commitHash = await commitOf({ ...session, fields: revealFields });
-  const commitCode = await makeCode(session.sid, session.name, "C",
-    [`${count}`, session.hash, commitHash]);
+  const commitFields = [`${count}`, session.hash, commitHash];
+  const commitCode = await makeCode(session.sid, session.name, "C", commitFields);
   const revealCode = await makeCode(session.sid, session.name, "R", revealFields);
   const [kept] = keep(session, "r", [commitCode, revealCode], isCodes);
   forget(session, "key");
@@ -552,22 +594,23 @@ async function commitOrReveal(session) {
   if (!commitCode) restart("lost", lost);
   if (!mine(session.commits)) return commitCode;
   if (missing(session.commits, session.members).length || mine(session.reveals)) return null;
-  const other = "Your commit in this browser is not the one in the chat";
-  if (mine(session.commits).text !== commitCode) restart("other-commit", other);
+  const otherCommit = "Your commit in this browser is not the one in the chat";
+  if (mine(session.commits).text !== commitCode) restart("other-commit", otherCommit);
   return revealCode;
 }
 
 // why the numbers: one person makes both their C and their R, so an R can match its C and still
 // not hold the numbers the job needs; each is written as the code writes it, below 2^64
 async function resultOf(session) {
-  let sum = Array(session.job.labels?.length ?? 1).fill(0n);
+  const size = session.job.labels?.length ?? 1;
+  let sum = Array(size).fill(0n);
   const fits = (part) => WHOLE.test(part) && BigInt(part) < 2n ** 64n;
   for (const { name } of session.members) {
     const memberCommit = named(session.commits, name);
     const reveal = named(session.reveals, name);
     const parts = reveal.fields.length === 2 ? reveal.fields[0].split("-") : [];
-    const numbers = parts.length === sum.length && parts.every(fits);
-    if (!numbers) restart("bad-reveal", `${name}'s reveal does not hold the right numbers`);
+    const holdsNumbers = parts.length === size && parts.every(fits);
+    if (!holdsNumbers) restart("bad-reveal", `${name}'s reveal does not hold the right numbers`);
     const changed = (await commitOf(reveal)) !== memberCommit.fields[2];
     if (changed) restart("changed", `${name}'s reveal does not match their commit`);
     sum = addVectors(sum, parts.map(BigInt), 1n);
@@ -575,6 +618,25 @@ async function resultOf(session) {
   return summary(session, sum);
 }
 
+// why members only: a code anyone else adds after one member's result must not change it
+async function fingerprintOf(session) {
+  const own = (codes) => session.members.map((member) => named(codes, member.name));
+  const memberCodes = [session.keys, session.commits, session.reveals].flatMap(own);
+  const texts = [session.start, ...memberCodes].map((code) => code.text);
+  const hash = await sha256(texts.sort(compareNames).join("\n"));
+  return toB64(hash).slice(0, 10);
+}
+
+// why BigInt cents: a total can pass 2^53, where a Number loses digits; adding 1 before the last
+// halving rounds half up
+function averageOf(total, people) {
+  const cents = ((total * 200n) / people + 1n) / 2n;
+  const fraction = `${cents % 100n}`.padStart(2, "0");
+  return `${cents / 100n}.${fraction}`;
+}
+
+// why: the masks hide each answer, so only the sum can be checked: each count is at most the
+// group and the counts add up to it, and a total lies within the group's range
 async function summary(session, sum) {
   const people = BigInt(session.members.length);
   const { kind, labels, min, max } = session.job;
@@ -582,22 +644,26 @@ async function summary(session, sum) {
   const counted = sum.every((count) => count <= people) && upTo(sum.length - 1) === people;
   const fits = labels ? counted : sum[0] >= people * min && sum[0] <= people * max;
   if (!fits) refuse("bad-result", "This result is impossible, so someone gave a false answer.");
-  // why members only: a code anyone else adds after one member's result must not change it
-  const own = (codes) => session.members.map((member) => named(codes, member.name));
-  const memberCodes = [...own(session.keys), ...own(session.commits), ...own(session.reveals)];
-  const all = [session.start, ...memberCodes].map((code) => code.text);
-  const fingerprint = toB64(await sha256(all.sort(compareNames).join("\n"))).slice(0, 10);
-  const cents = ((sum[0] * 200n) / people + 1n) / 2n;
-  const average = labels ? null : `${cents / 100n}.${`${cents % 100n}`.padStart(2, "0")}`;
-  const medianBand = kind === "B" ? labels.find((_, i) => upTo(i) >= (people + 1n) / 2n) : null;
+  const fingerprint = await fingerprintOf(session);
+  const average = labels ? null : averageOf(sum[0], people);
+  // why (n + 1) / 2: the band of the middle person, or of the lower middle in an even group
+  const middle = (people + 1n) / 2n;
+  const medianBand = kind === "B" ? labels.find((_, i) => upTo(i) >= middle) : null;
   const counts = labels ? sum.map(Number) : null;
   const total = labels ? null : sum[0];
   return { job: session.job, total, average, counts, medianBand, fingerprint };
 }
 
+// why: only refuse() gives an error a text; any other error is a fault, not a refusal, and shows
+// as BROKEN, so the page never prints an internal message
 const refused = ({ code, text }) => ({ refusal: text ? { code, text } : BROKEN });
-const safely = async (work) => ({ next: null, result: null, step: null, members: [], refusal: null,
-  notes: [], job: null, ...(await work.catch(refused)) });
+// why: a refusal or the left note sets only some fields; the rest come back empty, not missing
+async function safely(work) {
+  const outcome = await work.catch(refused);
+  const empty = { next: null, result: null, step: null, members: [], refusal: null, notes: [],
+    job: null };
+  return { ...empty, ...outcome };
+}
 const advance = (chatText, me, store) => safely(walk(chatText, me, store));
 const startCode = (word, name, job, options) => safely(makeStart(word, name, job, options));
 
