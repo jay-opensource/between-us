@@ -307,14 +307,16 @@ function leave(codes, name, store) {
 
 // why: a code of this session that fails its check would be read as missing, and a later step
 // would blame the wrong person or the browser; posted again intact, it counts and this stops.
-// Only a K once there are commits and an R once all have committed can do that; a damaged S or
-// C, or a code from a name with no intact K, C or R, is a junk line anyone can post, so a note
+// That happens only past the step that collects its kind: a K once there is a C, a C once there
+// is an R, an R once all have committed. Before that, or for an S, or from a name with no intact
+// K, C or R, it is a junk line anyone can post, so a note
 function blocking(s, { sid, name, kind }) {
   const has = (list) => Boolean(named(list, name));
-  const joined = has(s.commits) || has(s.reveals);
-  if (sid !== s.sid) return false;
-  if (kind === "K") return s.commits.length > 0 && joined && !has(s.keys);
-  return kind === "R" && has(s.members) && !missing(s.commits, s.members).length && !has(s.reveals);
+  const lists = { K: s.keys, C: s.commits, R: s.reveals };
+  const past = { K: s.commits.length > 0, C: s.reveals.length > 0,
+    R: !missing(s.commits, s.members).length };
+  const joined = has(s.keys) || has(s.commits) || has(s.reveals);
+  return sid === s.sid && kind in lists && past[kind] && joined && !has(lists[kind]);
 }
 
 // why: on the poster's own page a damaged code is a note when the page can give it again

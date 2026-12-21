@@ -317,6 +317,7 @@ async function editDee(group, kind) {
 const EDITS = [
   ["her R after the result", "R", (group) => playOut(group)],
   ["her K after the commits", "K", async (group) => [await round(group), await round(group)]],
+  ["her C after the result", "C", (group) => playOut(group)],
 ];
 
 test("one character of dee's code edited in the chat: the others are refused, naming her",

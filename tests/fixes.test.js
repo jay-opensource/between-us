@@ -91,7 +91,7 @@ test("a junk line under a member's name never stops the session", async () => {
   }
 });
 
-test("a damaged S or C is a note at every step, for every member", async () => {
+test("a junk S or C under a member's name posted early is a note at every step, for all", async () => {
   for (const kind of ["S", "C"]) {
     const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
     await start(group, "pay", "T", { min: 0, max: 100 });
