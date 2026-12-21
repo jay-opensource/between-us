@@ -20,6 +20,8 @@ jobs:
         run: |
           node -e "process.exit(require('./tests/test_chrome.js').findBrowser() ? 0 : 1)"
       - run: node --test "tests/*.test.js"
+        env:
+          BU_LONG: 1
   python:
     strategy:
       matrix:

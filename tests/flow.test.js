@@ -133,12 +133,14 @@ async function randomGroup(g) {
   assert.equal(new Set(results(outs).map((r) => r.fingerprint)).size, 1, where);
 }
 
-test("1,000 random groups of 3 to 20 give exactly the brute-force totals and counts", async (t) => {
+const GROUPS = process.env.BU_LONG === "1" ? 1000 : 100;
+
+test(`${GROUPS.toLocaleString("en-US")} random groups of 3 to 20 give exactly the brute-force totals and counts`, async (t) => {
   const began = Date.now();
-  for (let g = 0; g < 1000; g += 10) {
+  for (let g = 0; g < GROUPS; g += 10) {
     await Promise.all(Array.from({ length: 10 }, (_, k) => randomGroup(g + k)));
   }
-  t.diagnostic(`1,000 groups took ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  t.diagnostic(`${GROUPS.toLocaleString("en-US")} groups took ${((Date.now() - began) / 1000).toFixed(1)} s`);
 });
 
 test("the start code carries the session word, the job and the options or range", async () => {
