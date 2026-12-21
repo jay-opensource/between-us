@@ -272,3 +272,20 @@ test("a code from a name that starts with a mark is left out, shown by code poin
     assert.deepEqual([notes, damaged], [[note], []]);
   }
 });
+
+test("a chat of 5,000 distinct code-shaped lines is read; 5,001 is refused at once",
+  async () => {
+    const line = (i) => `BU1.pay-abcd.x${i}.K.AAAA.BBBB.CCCCCC\n`;
+    const chat = (n) => `${Array.from({ length: n }, (_, i) => line(i)).join("")}`;
+    const read = await advance(chat(5000), { name: "ana" }, memoryStore());
+    assert.equal(read.refusal?.code, "no-start");
+    const text = "This chat holds more than 5,000 codes; paste only the part with this session.";
+    const started = Date.now();
+    const refused = await advance(chat(500000), { name: "ana" }, memoryStore());
+    assert.deepEqual(refused.refusal, { code: "too-many", text });
+    assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
+    assert.deepEqual((await advance(chat(5001), { name: "ana" }, memoryStore())).refusal,
+      { code: "too-many", text });
+    assert.equal((await advance(line(1).repeat(9000), { name: "ana" }, memoryStore()))
+      .refusal?.code, "no-start");
+  });

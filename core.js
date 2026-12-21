@@ -89,8 +89,21 @@ function leftOutNote(name) {
   return `A code from ${name} is damaged or cut; ask them to post it again.`;
 }
 
+// why: reading each code-shaped match costs a hash or more, so a paste of very many is refused
+// before any is read; a real chat of one group holds far fewer
+const CODES_MAX = 5000;
+function codeShaped(chat) {
+  const found = new Set();
+  const many = "This chat holds more than 5,000 codes; paste only the part with this session.";
+  for (const [text] of chat.normalize("NFC").matchAll(new RegExp(CODE, "gu"))) {
+    found.add(text);
+    if (found.size > CODES_MAX) refuse("too-many", many);
+  }
+  return [...found];
+}
+
 async function readChat(chat) {
-  const found = [...new Set(chat.normalize("NFC").match(new RegExp(CODE, "gu")))];
+  const found = codeShaped(chat);
   const read = await Promise.all(found.map(codeIn));
   // keyed by the code itself, so a code with a word after it and the same code quoted
   // without it count once
