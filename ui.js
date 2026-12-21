@@ -22,7 +22,8 @@ function stepLine(step, result) {
   return result ? `${head}: done` : `${head}: waiting for keys`;
 }
 
-// with no code to post: someone still in waitingFor has not committed, so it is their turn
+// in steps 1 and 2, waitingFor lists who has not committed; with no code to post, a person on
+// that list still has to give their answer
 function todoLine(out, name) {
   if (out.next || out.result || out.refusal) return "";
   return out.step.waitingFor.includes(name.normalize("NFC")) ? GIVE : WAIT;
@@ -232,7 +233,8 @@ function pressForget() {
   }
   disarm();
   const count = forgetAll(localStorage);
-  setLine($("forgotten"), `Deleted ${count} saved ${count === 1 ? "item" : "items"} here.`);
+  const items = count === 1 ? "item" : "items";
+  setLine($("forgotten"), `Deleted ${count} saved ${items} from this browser.`);
 }
 
 function noKeys() {
