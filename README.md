@@ -169,7 +169,7 @@ Each refusal is one plain sentence. A refusal about another member's code names 
 
 The engine refuses:
 
-- a bad name (1 to 20 letters, digits or dashes, starting with a letter or digit, no hidden character), session word, job, range or option list (2 to 20 options that look different, none over 100 characters, none with text-reversing characters), with a sentence that names the part to change;
+- a bad name (1 to 20 letters, digits or dashes, starting with a letter or digit, no hidden character), session word, job, range or option list (2 to 20 options that look different, none over 100 characters as people see them, so an accented letter or a syllable counts once, none with text-reversing characters), with a sentence that names the part to change;
 - a range whose top is too big for the group, because n x max must stay below 2^63;
 - a chat with no start code, or with more than 5,000 codes, and a group of fewer than 3 or more than 20;
 - a bad key (not 32 bytes and canonical, a bad random value, a shared key, an all-zero shared secret) and two different codes of one kind from one name;
@@ -178,7 +178,7 @@ The engine refuses:
 - a result that cannot be right: counts outside 0 to n or not adding up to n, or a total outside n x min to n x max;
 - an answer that is not a whole number in range, a chat older than your own codes, and saved data that is missing, damaged or not the code posted under your name ("press Forget everything").
 
-The page refuses a browser without X25519 in Web Crypto: Chrome 133, Edge 133, Firefox 130 or Safari 17 have it (MDN's browser compatibility data). Some codes are left out with a note instead: hidden-character names, codes from other sessions or from non-members, and damaged codes before their step is past, so a junk line never blocks a session.
+The page refuses a browser without X25519 in Web Crypto: Chrome 133, Edge 133, Firefox 130 or Safari 17 have it (MDN's browser compatibility data). Some codes are left out with a note instead: hidden-character names, codes from other sessions or from non-members, damaged codes before their step is past, and damaged codes under a name that is not a member, so a junk line never blocks a session.
 
 ## Tests
 
