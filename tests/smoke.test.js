@@ -99,9 +99,13 @@ async function editCode(browser, lineOf, kind) {
 }
 
 const options = { skip: findBrowser() ? false : SKIP, timeout: 120000 };
+// why todo: core.js still tells the poster their key is not in this browser; the core change
+// that names their own changed code is not in this branch yet
+const OWN_TODO = { todo: "waits for core's sentence for one's own changed code" };
 
 test("the demo, played in a browser", options, async (t) => {
   const browser = await openPage(PAGE);
+  let edited = [];
   try {
     await t.test("Play 4 people: each person learns every result, with one fingerprint per job",
       async () => {
@@ -161,11 +165,18 @@ test("the demo, played in a browser", options, async (t) => {
     await t.test("Edit a reveal of the last session: the other three refuse, naming its poster",
       async () => {
         const bensLast = (chat) => chat.split("\n").findLast((line) => line.includes("ben: BU1."));
-        const lines = await editCode(browser, bensLast, "R");
+        edited = await editCode(browser, bensLast, "R");
         const others = NAMES.filter((name) => name !== "ben");
-        assert.deepEqual(lines.filter((line) => !line.startsWith("ben:")),
+        assert.deepEqual(edited.filter((line) => !line.startsWith("ben:")),
           others.map((name) => `${name}: ${EDITED}`));
       });
+
+    await t.test("Edit a reveal of the last session: the poster's panel says its own code was " +
+      "damaged", OWN_TODO, () => {
+      const ben = edited.find((line) => line.startsWith("ben: "));
+      assert.match(ben, /^ben: Refused: .*damaged/);
+      assert.doesNotMatch(ben, /browser/);
+    });
 
     await t.test("Change an answer after the commit: every panel refuses, naming dee", async () => {
       await press(browser, "tamper-answer");
