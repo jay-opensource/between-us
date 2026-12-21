@@ -77,13 +77,13 @@ A session takes four kinds of code, each one line of text in the chat:
   anyone adds every R, and the masks cancel    result and fingerprint, the same for all
 ```
 
-The engine is `core.js`. The page calls `startCode` to make an S, and `advance(chatText, me, store)` each time someone presses Next. `advance` reads the whole pasted chat again and returns the next code to post, or the result. The only secrets are in `store`, the browser's local storage on that person's device. It holds their private key until their commit, then their reveal until the result. After the result it keeps only a small mark that the session is done, so an older copy of that chat makes no new key.
+The engine is `core.js` and the nine files the page loads before it (see What is in it). The page calls `startCode` to make an S, and `advance(chatText, me, store)` each time someone presses Next. `advance` reads the whole pasted chat again and returns the next code to post, or the result. The only secrets are in `store`, the browser's local storage on that person's device. It holds their private key until their commit, then their reveal until the result. After the result it keeps only a small mark that the session is done, so an older copy of that chat makes no new key.
 
 A code looks like `BU1.<session>.<name>.<kind>.<fields>.<check>`. The check is the first 6 base64 characters of SHA-256 over the code. It catches a code damaged in copying. It proves nothing about who wrote the code, since anyone can recompute it.
 
 **Keys.** Each person makes a new X25519 key pair with Web Crypto and a 16-byte random value (`newKeys`) for each session. Their K carries both (`keyCode`). `checkKeys` checks every member's K before use:
 
-- A public key must be 32 bytes whose little-endian value is below p = 2^255 - 19 (`canonical`). X25519 ignores the top bit and reduces mod p, so without this check one key has several spellings, and a copy could pass as a new key. Web Crypto imports such a key, so `core.js` checks the spelling itself.
+- A public key must be 32 bytes whose little-endian value is below p = 2^255 - 19 (`canonical`). X25519 ignores the top bit and reduces mod p, so without this check one key has several spellings, and a copy could pass as a new key. Web Crypto imports such a key, so `keys.js` checks the spelling itself.
 - Base64 must be the one spelling of its bytes (`fromB64`).
 - Two members with the same public key, or a second K under one name, are refused.
 - A small-order public key gives an all-zero shared secret. Web Crypto refuses it, and `pairKey` turns that into a plain refusal naming the member.
@@ -120,7 +120,7 @@ The C fixes every masked answer before anyone reveals. Without it, the last pers
 
 ## Challenges I ran into
 
-- **Hostile input took more work than the maths.** The masks are a few lines. Reading whatever people paste, and refusing each bad case in one plain sentence, is most of `core.js`.
+- **Hostile input took more work than the maths.** The masks are a few lines. Reading whatever people paste, and refusing each bad case in one plain sentence, is most of the engine.
 - **A confident wrong total.** One person in two browsers, or two tabs pressing Next at once, could commit with a key that was not the K posted in the chat. The masks did not cancel, and every member got the same wrong total, which looked right. The commit now checks the saved key against the posted K.
 - **Look-alike names and keys.** "ana" plus an invisible character counted as a second person, and a public key with its unused top bit flipped is the same key to X25519 but another string. Names with hidden characters and non-canonical keys are now refused. Look-alike letters from other scripts remain a stated limit.
 - **An edited code.** A code with one character changed fails its check, so it was read as missing, and a later step blamed the wrong person. It is now refused, naming its poster.
@@ -188,7 +188,7 @@ Run the whole suite with one command. You need Node 22 or newer and no packages:
 node --test "tests/*.test.js"
 ```
 
-By default it runs 100 random groups and took about 24 to 28 seconds here (198 tests: 197 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
+By default it runs 100 random groups and took about 24 to 28 seconds here (207 tests: 206 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
 
 ```
 BU_LONG=1 node --test "tests/*.test.js"
@@ -215,7 +215,16 @@ python -m unittest discover -s tests -p "*_test.py"
 ## What is in it
 
 - `index.html`, `style.css`: the page and its look.
-- `core.js`: the engine (codes, keys, masks, commit, checks, result).
+- `core.js`: the engine's entry, `advance` and `startCode`. The page loads its parts before it, one job each, in this order:
+  - `refusals.js`: a refusal is `{code, text}`; any other error shows as one plain sentence.
+  - `encoding.js`: UTF-8, base64, SHA-256 and JSON reading.
+  - `names.js`: what a name may hold, how names sort, and how a bad one is shown.
+  - `codes.js`: the code format, making a code, and reading the codes in a chat.
+  - `keys.js`: X25519 key checks, new keys, the member list hash and pair keys.
+  - `store.js`: the saved key, codes and marks, checked as each is read.
+  - `jobs.js`: the job a start code sets, and making the start code.
+  - `session.js`: the current session, its member list and the checks on it.
+  - `result.js`: masks, the commit and reveal, their checks, and the summary.
 - `ui.js`: the real flow for one person. `demo.js`: "Play 4 people" and its attacks.
 - `tests/`: the Node tests, `test_group.js` (plays a group through), `test_chrome.js` (headless Chrome), `recompute_test.py` (the Python check) and the self-test page.
 - `.github/workflows/ci.yml`: the Node tests (with `BU_LONG=1`) on Ubuntu, Windows and macOS, failing if no browser is there; the Python check on 3.11 and 3.x. `pages.yml` publishes to GitHub Pages and runs only by hand.
@@ -223,12 +232,12 @@ python -m unittest discover -s tests -p "*_test.py"
 ## Decisions
 
 - **Freestyle, not Sprint.** I started in Sprint (300 lines at most), but readable code for every feature did not fit, so I moved to Freestyle and kept polls, bands and the demo.
-- **A pure engine and a thin page.** `core.js` has no page access, so the same file loads in the page and in the Node tests, and the tests run the code the page runs. `ui.js` only reads the page, calls `core.js` and shows what comes back, with names, labels, notes and refusals as text, never as HTML. `demo.js` gives each of its four people their own store in memory and calls the same `advance` as real use.
-- **One function re-reads the whole chat, and the chat is the whole state.** `advance` works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. There is no server. `core.js` saves only each person's own key, their reveal, and a mark for each finished session. A state machine with a key vault and a general renderer was rejected because it needed more code. Refusals are `{code, text}` objects, so tests check the code and not the wording.
+- **A pure engine and a thin page.** The engine has no page access, so the same files load in the page and in the Node tests, and the tests run the code the page runs. `ui.js` only reads the page, calls `core.js` and shows what comes back, with names, labels, notes and refusals as text, never as HTML. `demo.js` gives each of its four people their own store in memory and calls the same `advance` as real use.
+- **One function re-reads the whole chat, and the chat is the whole state.** `advance` works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. There is no server. The engine saves only each person's own key, their reveal, and a mark for each finished session. A state machine with a key vault and a general renderer was rejected because it needed more code. Refusals are `{code, text}` objects, so tests check the code and not the wording.
 - **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a prank start code would strand anyone still finishing the first session.
 - **Plain codes.** Dot-joined fields, base64 without padding, decimal masked values. An earlier plan with base32 and length prefixes needed more code.
 - **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person. It is refused only once the session is past that step, so a junk line posted early never blocks a session.
-- **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and `core.js` ends with one guarded `module.exports` statement for Node. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
+- **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and the engine's parts share the page's one global scope. In Node, `core.js` runs its parts the same way with `vm` and ends with one guarded `module.exports` statement. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
 - **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine, and CI rebuilds its saved sessions from the current `core.js` before running it, so any change the Python maths disagrees with fails. CI fails if no browser is there, so the browser tests cannot skip in silence.
 - **No rerun code.** An earlier design had a code to rerun a session without someone who did not reveal. An attack on the design broke its guard, so it was cut. Instead, the group leaves the session and starts a new one without that person.
 

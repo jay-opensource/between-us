@@ -23,11 +23,13 @@ jobs:
       - name: Copy the site files
         run: |
           set -e
-          for f in index.html style.css core.js ui.js demo.js tests/selftest.test.html; do
+          # the engine parts, in the order index.html loads them
+          engine="refusals.js encoding.js names.js codes.js keys.js store.js jobs.js session.js result.js core.js"
+          for f in index.html style.css $engine ui.js demo.js tests/selftest.test.html; do
             test -f "$f" || { echo "missing $f" >&2; exit 1; }
           done
           mkdir -p _site/tests
-          cp index.html style.css core.js ui.js demo.js _site/
+          cp index.html style.css $engine ui.js demo.js _site/
           cp tests/selftest.test.html _site/tests/
       - uses: actions/upload-pages-artifact@v5
         with:
