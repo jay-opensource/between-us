@@ -305,8 +305,8 @@ function hideAnswer() {
 }
 
 // why clear on Leave: it withdraws the answer even when a newer session is shown in its place.
-// why hide on a refusal: the list on show came from an earlier chat; one about the answer is shown
-// by the answer, so that stays
+// why hide on a refusal: the list on show is from an earlier Next; a refusal about the answer is
+// shown beside the answer, so that stays
 function updateAnswer(out, me) {
   if (out.result || (me.leave && !out.refusal)) clearAnswer();
   if (out.job) showAnswer(out.job, out.members);
