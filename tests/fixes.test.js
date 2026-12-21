@@ -125,3 +125,18 @@ test("my own K damaged after my commit: my page says to post it again myself", a
   post(group, "dee", intact);
   assert.deepEqual(await totals(group), ["100", "100", "100", "100"]);
 });
+
+test("a name edited in a C blames nobody: a note, and the poster's page gives the C again",
+  async () => {
+    const group = makeGroup(["ann", "anb", "cy"], ["1", "2", "3"]);
+    await start(group, "pay", "T", { min: 0, max: 10 });
+    for (const p of group.people) await turn(group, p);
+    await turn(group, group.people[1]);
+    const { codes } = await readChat(group.chat);
+    const intact = codes.find((c) => c.kind === "C").text;
+    group.chat = group.chat.replace(intact, intact.replace(".anb.C.", ".ann.C."));
+    const outs = await everyone(group);
+    for (const out of outs) assert.equal(out.refusal, null, show(out));
+    assert.ok(outs[0].notes.some((note) => /\bann\b.*damaged/.test(note)), outs[0].notes.join());
+    assert.equal(outs[1].next, intact);
+  });
