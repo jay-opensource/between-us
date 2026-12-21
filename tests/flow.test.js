@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { advance, startCode, readChat, makeCode } = require("../core.js");
+const { advance, startCode, readChat, makeCode, newKeys } = require("../core.js");
 const { memoryStore, makeGroup, post, start, turn, playOut } = require("./test_group.js");
 
 const NAMES = ["ana", "ben", "cy", "dee", "eve", "José", "गौरव", "தமிழ்", "fay", "gus"];
@@ -360,6 +360,39 @@ test("ana in two browsers before her K is posted: the one without that K is refu
   refused(await advance(group.chat, elsewhere, elsewhere.store), "other-key");
   for (const result of results(await playOut(group))) assert.equal(result.total, 60n);
 });
+
+// Where two refusals apply at once, the one checked first is the one the person sees.
+test("a range too big for 4 people is refused before ana's answer that is not a number",
+  async () => {
+    const group = makeGroup(names(4), ["abc", "1", "1", "1"]);
+    await start(group, "big", "T", { min: 0, max: 3074457345618258602n });
+    for (const person of group.people) await turn(group, person);
+    refused(await turn(group, group.people[0]), "too-big");
+  });
+
+test("a group of 2 where ana's saved key was swapped: other-key, before the group size",
+  async () => {
+    const group = makeGroup(["ana", "ben"], [1, 1]);
+    await start(group, "pair", "T", { min: 0, max: 9 });
+    for (const person of group.people) await turn(group, person);
+    const [ana] = group.people;
+    ana.store.set(`bu:${sidOf(group)}:ana:key`, JSON.stringify(await newKeys()));
+    refused(await turn(group, ana), "other-key");
+  });
+
+test("after ana commits, an older chat with her damaged K from another session: old-chat",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+    await start(group, "now", "T", { min: 0, max: 9 });
+    const startOnly = group.chat;
+    for (let i = 0; i < 2; i++) for (const person of group.people) await turn(group, person);
+    const keys = await newKeys();
+    const otherK = await makeCode("old-wxyz", "ana", "K", [keys.pub, keys.rand]);
+    const damaged = otherK.slice(0, -1) + (otherK.endsWith("A") ? "B" : "A");
+    const older = `[20/12/2026, 13:00:00] ana: ${damaged}\n${startOnly}`;
+    const [ana] = group.people;
+    refused(await advance(older, ana, ana.store), "old-chat");
+  });
 
 test("two tabs sharing one store that press Next at the same moment show the same K", async () => {
   const group = makeGroup(["ana", "ben", "cy"], [10, 20, 30]);
