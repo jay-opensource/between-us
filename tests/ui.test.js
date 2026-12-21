@@ -268,7 +268,7 @@ async function loadPage(reply, made = () => ({}), still = false) {
   const byId = (id) => nodes.get(id) ?? nodes.set(id, fakeNode()).get(id);
   const document = { body, getElementById: byId, createElement: fakeNode, querySelector: () => null };
   const calls = [];
-  const advance = async (chat, me) => (calls.push({ chat, me }), reply());
+  const advance = async (chat, me) => (calls.push({ chat, me }), reply(chat, me));
   const localStorage = fakeStorage();
   localStorage.clear = () => localStorage.map.clear();
   const context = { document, localStorage, navigator: {}, crypto: globalThis.crypto, advance };
@@ -583,3 +583,54 @@ test("once the result is shown, the person's own number, option and tick are cle
     assert.equal(poll.byId("result").hidden, false);
     assert.deepEqual(radios().map((radio) => radio.checked), [false, false]);
   });
+
+const LOCKED = "Your answer is fixed in your commit code. To change it, press Leave this session " +
+  "and start a new one.";
+const codeShown = (page) => page.byId("next-code").querySelector("[data-code]").textContent;
+
+test("after the commit the answer and the tick are locked with a line saying why, until Leave",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy"], ["100", "20", "30"]);
+    await start(group, "lock", "T", { min: 0, max: 1000 });
+    for (const p of group.people) await turn(group, p);
+    const store = group.people[0].store;
+    const page = await loadPage((chat, me) => advance(chat, me, store));
+    page.type("chat", group.chat);
+    page.type("name", "ana");
+    await page.press("next");
+    assert.equal(page.byId("answer").disabled, false);
+    page.type("answer", "100");
+    page.byId("ready").checked = true;
+    await page.press("next");
+    const sent = codeShown(page);
+    assert.match(sent, /^BU1\.[^.]+\.ana\.C\./);
+    page.type("answer", "900");
+    await page.press("next");
+    assert.equal(codeShown(page), sent);
+    assert.equal(page.calls.at(-1).me.answer, "900");
+    for (const id of ["answer", "choice-answer", "ready"]) {
+      assert.equal(page.byId(id).disabled, true, id);
+    }
+    assert.equal(page.byId("tick-hint").textContent, LOCKED);
+    await page.press("leave");
+    assert.equal(page.byId("answer").disabled, false);
+    assert.match(page.byId("tick-hint").textContent, /^Press Next to see the member list/);
+  });
+
+test("a locked answer opens again with the result and on Forget", async () => {
+  const replies = [{ ...listReply(), committed: true }, { ...doneReply(), committed: true },
+    { ...listReply(), committed: true }];
+  const page = await loadPage(() => replies.shift());
+  page.type("chat", "c1");
+  page.type("name", "ana");
+  for (const locked of [true, false, true]) {
+    await page.press("next");
+    assert.equal(page.byId("answer").disabled, locked);
+    assert.equal(page.byId("choice-answer").disabled, locked);
+  }
+  page.press("forget");
+  page.press("forget");
+  assert.equal(page.byId("answer").disabled, false);
+  assert.equal(page.byId("choice-answer").disabled, false);
+  assert.notEqual(page.byId("tick-hint").textContent, LOCKED);
+});

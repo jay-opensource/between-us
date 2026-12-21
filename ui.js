@@ -17,6 +17,8 @@ const LEFT = "You left this session.";
 const NEED_NEXT = "Press Next to see the member list for this chat.";
 const READING = "Reading the chat…";
 const TICK_HINT = "Tick it after each paste and Next, so you confirm the list you can see.";
+const LOCKED = "Your answer is fixed in your commit code. To change it, press Leave this session " +
+  "and start a new one.";
 // the inputs of each field a refusal can be about; its error line has the id "<field>-error"
 const FIELD_PARTS = { name: ["name"], word: ["word"], range: ["min", "max"], options: ["options"],
   answer: ["answer"], choices: ["choice-answer"] };
@@ -27,7 +29,7 @@ const ARMED_MS = 5000;
 const PAINT_MS = 50;
 // shown: the chat text and name for which a Next last showed the member list
 const page = { store: null, job: null, shownJob: "", shown: null, noKeys: false, armedUntil: 0,
-  timer: 0 };
+  timer: 0, locked: false };
 
 // each step waits for something else: step 1 lists the keys posted so far, not who is missing
 function stepLine(step, result) {
@@ -285,12 +287,29 @@ function clearAnswer() {
   page.shownJob = "";
 }
 
+// why: core keeps the first C of a session, so a number, option or tick changed after it would
+// be dropped without a word
+function lockAnswer(locked) {
+  page.locked = locked;
+  $("answer").disabled = locked;
+  $("choice-answer").disabled = locked;
+}
+
 // why hide: with no session left, the old list and answer controls would be for nothing
 function hideAnswer() {
   $("answer-part").hidden = true;
   page.job = null;
   page.shown = null;
   clearAnswer();
+  lockAnswer(false);
+}
+
+// why clear on Leave: it withdraws the answer even when a newer session is shown in its place
+function updateAnswer(out, me) {
+  if (out.result || (me.leave && !out.refusal)) clearAnswer();
+  if (out.job) showAnswer(out.job, out.members);
+  else if (me.leave && !out.refusal) hideAnswer();
+  lockAnswer(Boolean(out.committed) && !out.result);
 }
 
 // what a press brings into view: the code to post, else the result; a refusal about a field
@@ -319,10 +338,7 @@ function showOutcome(out, me) {
   // why: Leave ends the session in progress; with none, or with it done, it would do nothing
   const live = Boolean(out.job || out.step) && !out.result;
   for (const id of ["leave", "leave-hint"]) $(id).hidden = !live;
-  // why: Leave withdraws the answer even when a newer session is shown in its place
-  if (out.result || (me.leave && !out.refusal)) clearAnswer();
-  if (out.job) showAnswer(out.job, out.members);
-  else if (me.leave && !out.refusal) hideAnswer();
+  updateAnswer(out, me);
   // why: a refusal shown by its field leaves nothing else to show here
   $("outcome").hidden = Boolean(field);
   bringIntoView(viewTarget(out));
@@ -340,8 +356,8 @@ function hideStartCode(job, chat) {
 function syncTick() {
   const view = tickView($("ready").checked, $("chat").value, $("name").value, page.shown);
   $("ready").checked = view.checked;
-  $("ready").disabled = view.disabled;
-  $("tick-hint").textContent = view.hint;
+  $("ready").disabled = view.disabled || page.locked;
+  $("tick-hint").textContent = page.locked ? LOCKED : view.hint;
 }
 
 function setBusy(busy) {
