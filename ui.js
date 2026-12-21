@@ -16,6 +16,9 @@ const AGAIN = "Press again to forget every saved key and answer in this browser"
 const LEFT = "You left this session.";
 const NEED_NEXT = "Press Next to see the member list for this chat.";
 const TICK_HINT = "Tick it after each paste and Next, so you confirm the list you can see.";
+// the inputs of each field a refusal can be about; its error line has the id "<field>-error"
+const FIELD_PARTS = { name: ["name"], word: ["word"], range: ["min", "max"], options: ["options"],
+  answer: ["answer"], choices: ["choice-answer"] };
 const NOTES_SHOWN = 20;
 const ARMED_MS = 5000;
 // shown: the chat text and name for which a Next last showed the member list
@@ -69,6 +72,15 @@ function resultLines(result) {
 }
 
 const refusalLine = (refusal) => `Refused: ${refusal.text}`;
+
+// which field a refusal is about, so it shows by that field; "" keeps it by the button pressed
+function fieldFor(code, { make, total }) {
+  if (code === "bad-name") return "name";
+  if (make && code === "bad-word") return "word";
+  if (make && ["bad-start", "too-big"].includes(code)) return total ? "range" : "options";
+  if (!make && code === "bad-answer") return total ? "answer" : "choices";
+  return "";
+}
 const membersLine = (members) =>
   (members.length ? `Members in the chat: ${members.join(", ")}` : "No keys in the chat yet.");
 const smallNote = (members) => ([3, 4].includes(members.length) ? SMALL_GROUP : "");
@@ -186,6 +198,31 @@ function showJobFields() {
   $("labels").hidden = total;
 }
 
+function markField(field, text) {
+  setLine($(`${field}-error`), text);
+  for (const id of FIELD_PARTS[field]) {
+    if (text) $(id).setAttribute("aria-invalid", "true");
+    else $(id).removeAttribute("aria-invalid");
+  }
+}
+
+function focusField(field) {
+  const [first] = FIELD_PARTS[field];
+  const node = field === "choices" ? document.querySelector("input[name=choice]") : $(first);
+  node?.focus();
+}
+
+// shows a refusal by the field it is about, or else in `line`; returns that field or ""
+function showRefusal(refusal, line, where) {
+  const field = refusal ? fieldFor(refusal.code, where) : "";
+  Object.keys(FIELD_PARTS).forEach((each) => markField(each, ""));
+  setLine(line, refusal && !field ? refusalLine(refusal) : "");
+  if (!field) return "";
+  markField(field, refusal.text);
+  focusField(field);
+  return field;
+}
+
 // why: a refusal from an earlier press is about something this press has just put right; with no
 // session on show, the outcome held only that refusal
 function clearRefusals() {
@@ -200,7 +237,7 @@ async function pressMake() {
   const options = kind === "T" ? range : { labels: linesOf($("options").value) };
   const out = await startCode($("word").value, $("name").value, kind, options);
   if (!out.refusal) clearRefusals();
-  setLine($("start-refusal"), out.refusal ? refusalLine(out.refusal) : "");
+  showRefusal(out.refusal, $("start-refusal"), { make: true, total: kind === "T" });
   showCode($("start-code"), out.next);
 }
 
@@ -242,7 +279,8 @@ function hideAnswer() {
 }
 
 function showOutcome(out, me) {
-  setLine($("refusal"), out.refusal ? refusalLine(out.refusal) : "");
+  const where = { make: false, total: !page.job?.labels };
+  const field = showRefusal(out.refusal, $("refusal"), where);
   showCode($("next-code"), out.next);
   setLine($("todo"), leaveLine(me.leave, out) || todoLine(out, me.name));
   setLine($("step"), out.step ? stepLine(out.step, out.result) : "");
@@ -252,7 +290,8 @@ function showOutcome(out, me) {
   for (const id of ["leave", "leave-hint"]) $(id).hidden = !(out.job || out.step);
   if (out.job) showAnswer(out.job, out.members);
   else if (me.leave && !out.refusal) hideAnswer();
-  $("outcome").hidden = false;
+  // why: a refusal shown by its field leaves nothing else to show here
+  $("outcome").hidden = Boolean(field);
 }
 
 function syncTick() {
@@ -311,6 +350,14 @@ function noKeys() {
   for (const id of ["make", "next", "leave"]) $(id).disabled = true;
 }
 
+// why: a field's error is about what was typed there, so typing again clears it
+function wireFields() {
+  for (const [field, ids] of Object.entries(FIELD_PARTS)) {
+    const inputs = field === "choices" ? ["choices"] : ids;
+    for (const id of inputs) $(id).addEventListener("input", () => markField(field, ""));
+  }
+}
+
 // why syncTick on input: a new paste or another name can hold another list, so the tick goes
 // off at once and comes back only after a Next has shown the list for that chat
 function wirePage() {
@@ -324,6 +371,7 @@ function wirePage() {
   $("forget").addEventListener("click", pressForget);
   $("chat").addEventListener("input", syncTick);
   $("name").addEventListener("input", syncTick);
+  wireFields();
   showJobFields();
   syncTick();
 }
@@ -338,5 +386,5 @@ if (typeof document === "object") openPage();
 
 // Node tests load the pure parts; only Node has `module`.
 if (typeof module === "object") module.exports = { tickView, meOf, leaveLine, capNotes, stepLine,
-  todoLine, resultLines, refusalLine, membersLine, smallNote, rangeLine, linesOf, missingChoice,
-  localStore, forgetAll, forgetPress, canMakeKeys, choiceOf, textElement };
+  todoLine, resultLines, refusalLine, fieldFor, membersLine, smallNote, rangeLine, linesOf,
+  missingChoice, localStore, forgetAll, forgetPress, canMakeKeys, choiceOf, textElement };

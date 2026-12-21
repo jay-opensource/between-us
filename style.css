@@ -332,6 +332,16 @@ a {
   background: var(--refused-bg);
 }
 
+/* a field a refusal is about: its edge in the refusal's colour, the refusal right under it */
+[aria-invalid="true"] {
+  border-color: var(--refused);
+  box-shadow: 0 0 0 var(--hair) var(--refused);
+}
+
+#range-error {
+  grid-column: 1 / -1;
+}
+
 .result {
   color: var(--result);
   background: var(--result-bg);

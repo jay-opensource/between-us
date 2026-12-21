@@ -251,6 +251,10 @@ function fakeNode() {
   node.replaceChildren = (...items) => void (node.children = items);
   node.append = (...items) => node.children.push(...items);
   node.querySelector = (selector) => (found[selector] ??= fakeNode());
+  node.attributes = {};
+  node.setAttribute = (key, value) => void (node.attributes[key] = value);
+  node.removeAttribute = (key) => void delete node.attributes[key];
+  node.focus = () => void (node.focused = true);
   return node;
 }
 
@@ -369,6 +373,46 @@ test("an old refusal goes once a new press succeeds", async () => {
   assert.equal(page.byId("start-refusal").hidden, false);
   await page.press("next");
   assert.equal(page.byId("start-refusal").hidden, true);
+});
+
+test("a refusal about a field goes to that field; any other stays by the button", () => {
+  const next = { make: false, total: true };
+  const make = { make: true, total: true };
+  const cases = [["bad-name", next, "name"], ["bad-name", make, "name"], ["bad-word", make, "word"],
+    ["bad-start", make, "range"], ["too-big", make, "range"],
+    ["bad-start", { make: true, total: false }, "options"], ["bad-answer", next, "answer"],
+    ["bad-answer", { make: false, total: false }, "choices"], ["bad-start", next, ""],
+    ["bad-word", next, ""], ["bad-answer", make, ""], ["no-start", next, ""], ["lost", next, ""]];
+  for (const [code, where, field] of cases) assert.equal(ui.fieldFor(code, where), field, code);
+});
+
+test("a name refusal shows by Your name, marks it and moves focus there until it is retyped",
+  async () => {
+    const text = "A name is 1 to 20 letters.";
+    const page = await loadPage(() => ({ refusal: { code: "bad-name", text }, notes: [] }));
+    await page.press("next");
+    assert.equal(page.byId("name-error").textContent, text);
+    assert.equal(page.byId("name").attributes["aria-invalid"], "true");
+    assert.equal(page.byId("name").focused, true);
+    assert.equal(page.byId("refusal").hidden, true);
+    assert.equal(page.byId("outcome").hidden, true, "nothing else to show there");
+    page.type("name", "ana");
+    assert.equal(page.byId("name-error").hidden, true);
+    assert.equal(page.byId("name").attributes["aria-invalid"], undefined);
+  });
+
+test("a refused start range shows by the range and marks both ends", async () => {
+  const text = "The minimum is bigger than the maximum.";
+  const page = await loadPage(listReply, () => ({ refusal: { code: "bad-start", text } }));
+  page.byId("job").value = "T";
+  await page.press("make");
+  assert.equal(page.byId("range-error").textContent, text);
+  for (const id of ["min", "max"]) assert.equal(page.byId(id).attributes["aria-invalid"], "true");
+  assert.equal(page.byId("min").focused, true);
+  assert.equal(page.byId("start-refusal").hidden, true);
+  page.type("max", "9");
+  assert.equal(page.byId("range-error").hidden, true);
+  assert.equal(page.byId("min").attributes["aria-invalid"], undefined);
 });
 
 test("a refused Leave does not say the person left", async () => {

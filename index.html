@@ -104,9 +104,10 @@ press Play 4 people again first.</p>
 <section class="panel" aria-label="Your name">
 <label for="name">Your name</label>
 <input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
-  aria-describedby="name-hint">
+  aria-describedby="name-hint name-error">
 <p id="name-hint" class="hint">1 to 20 letters, digits or dashes, the same all through the
 session.</p>
+<p id="name-error" class="refused" hidden></p>
 </section>
 
 <section class="panel" aria-labelledby="start-title">
@@ -114,9 +115,10 @@ session.</p>
 <p class="hint">Only the person who starts the session does this.</p>
 <label for="word">Session word</label>
 <input id="word" autocomplete="off" autocapitalize="off" spellcheck="false"
-  aria-describedby="word-hint">
+  aria-describedby="word-hint word-error">
 <p id="word-hint" class="hint">1 to 20 small letters, digits or dashes, for example
 team-pay.</p>
+<p id="word-error" class="refused" hidden></p>
 <label for="job">Job</label>
 <select id="job">
 <option value="T">Total</option>
@@ -126,16 +128,18 @@ team-pay.</p>
 <div id="range" class="pair">
 <div class="field">
 <label for="min">Minimum</label>
-<input id="min" inputmode="numeric" autocomplete="off">
+<input id="min" inputmode="numeric" autocomplete="off" aria-describedby="range-error">
 </div>
 <div class="field">
 <label for="max">Maximum</label>
-<input id="max" inputmode="numeric" autocomplete="off">
+<input id="max" inputmode="numeric" autocomplete="off" aria-describedby="range-error">
 </div>
+<p id="range-error" class="refused" hidden></p>
 </div>
 <div id="labels" class="field" hidden>
 <label for="options">Options, one per line</label>
-<textarea id="options" rows="4" spellcheck="false"></textarea>
+<textarea id="options" rows="4" spellcheck="false" aria-describedby="options-error"></textarea>
+<p id="options-error" class="refused" hidden></p>
 </div>
 <button id="make" type="button">Make start code</button>
 <p id="start-refusal" class="refused" role="alert" hidden></p>
@@ -162,12 +166,15 @@ team-pay.</p>
 <h2 id="answer-title">Your answer</h2>
 <div id="total-answer" class="field">
 <label for="answer">Your number</label>
-<input id="answer" inputmode="numeric" autocomplete="off" aria-describedby="answer-range">
+<input id="answer" inputmode="numeric" autocomplete="off"
+  aria-describedby="answer-range answer-error">
 <p id="answer-range" class="hint"></p>
+<p id="answer-error" class="refused" hidden></p>
 </div>
-<fieldset id="choice-answer" hidden>
+<fieldset id="choice-answer" aria-describedby="choices-error" hidden>
 <legend>Choose one</legend>
 <div id="choices"></div>
+<p id="choices-error" class="refused" hidden></p>
 </fieldset>
 <p id="members"></p>
 <p id="small" hidden></p>
