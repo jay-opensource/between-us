@@ -186,6 +186,11 @@ test("the demo, played in a browser", options, async (t) => {
       NAMES.forEach((name, i) => assert.ok(lines[i].startsWith(`${name}: ${CHANGED}`), lines[i]));
       const deeReveals = await lastSession(browser, "R", "dee");
       assert.equal(deeReveals.length, 1, "the attacker's R stands in place of dee's real one");
+      const [forged] = deeReveals;
+      const [real] = codesIn(await browser.run(`JSON.parse(group.people[3].store
+        .get("bu:${forged.sid}:dee:r"))[1]`));
+      assert.equal(BigInt(forged.fields[0]), (BigInt(real.fields[0]) + 25000n) % TOP);
+      assert.notEqual(forged.fields[1], real.fields[1], "a fresh salt");
     });
 
     // why the empty chat: the stores still hold the last attack's session, which a judge's
