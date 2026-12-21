@@ -153,3 +153,17 @@ test("the starter's damaged K is a note before the commits and after: an S is no
     const others = { ...group, people: group.people.slice(1) };
     assert.deepEqual(await totals(others), ["9", "9", "9"]);
   });
+
+test("a saved key with the posted public key but another random value is not mine",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy"], ["1", "2", "3"]);
+    await start(group, "pay", "T", { min: 0, max: 10 });
+    for (const p of group.people) await turn(group, p);
+    const [ana] = group.people;
+    const slot = `bu:${await sidOf(group.chat)}:ana:key`;
+    const keys = JSON.parse(ana.store.get(slot));
+    const rand = keys.rand.startsWith("A") ? `B${keys.rand.slice(1)}` : `A${keys.rand.slice(1)}`;
+    ana.store.set(slot, JSON.stringify({ ...keys, rand }));
+    const out = await advance(group.chat, ana, ana.store);
+    assert.equal(out.refusal?.code, "other-key", show(out));
+  });
