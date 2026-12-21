@@ -15,8 +15,8 @@ You need only a browser.
 - Live: https://jay-opensource.github.io/between-us/ <!-- check: live link at ship -->
 - Or clone this repository and double-click `index.html`. Nothing to install, no account, and the page sends nothing over the network.
 - Press "Play 4 people". Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day in one shared chat. Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code and press "Next for everyone".
-- To try the real flow alone, play three people in one tab (steps under [Use it with your group](#use-it-with-your-group)). In the "Start a new session" box, make a start code as ana and paste it into the chat box. Then, for each of ana, ben and cy in turn: type the name, press Next, and add the code the page shows to the end of the chat box. Keys are saved per name, so the three do not mix.
-- When the page asks for an answer, type one, tick "The member list is right" and press Next. Switching the name clears the tick, so press Next once after each switch before you tick. After the third reveal, all three names show the same total and fingerprint.
+- To try the real flow alone, play three people in one tab (steps under [Use it with your group](#use-it-with-your-group)). In the "Start a new session" box, make a start code as ana and paste it into the chat box. Then go round ana, ben and cy three times, for the keys, the commits and the reveals. Each turn: type the name, press Next, and add the code the page shows to the end of the chat box. Keys are saved per name, so the three do not mix.
+- When the page asks for an answer, type one, tick "The member list is right" and press Next. Switching the name clears the tick, so press Next once after each switch before you tick. A fourth round of names, each with Next, shows the same total and fingerprint for all three. I ran these steps once in headless Chrome from `index.html`, and they gave a total of 161500 and one fingerprint for all three names.
 
 ## Threat model in five lines
 
@@ -124,6 +124,14 @@ The C fixes every masked answer before anyone reveals. Without it, the last pers
 - **A confident wrong total.** One person in two browsers, or two tabs pressing Next at once, could commit with a key that was not the K posted in the chat. The masks did not cancel, and every member got the same wrong total, which looked right. The commit now checks the saved key against the posted K.
 - **Look-alike names and keys.** "ana" plus an invisible character counted as a second person, and a public key with its unused top bit flipped is the same key to X25519 but another string. Names with hidden characters and non-canonical keys are now refused. Look-alike letters from other scripts remain a stated limit.
 - **An edited code.** A code with one character changed fails its check, so it was read as missing, and a later step blamed the wrong person. It is now refused, naming its poster.
+
+## Accomplishments I'm proud of
+
+- A separate Python program, with its own X25519, recomputes every key, mask, commit, total and fingerprint of three saved sessions, and refuses each of 12 one-byte changes to them.
+- RFC 7748's X25519 test vectors pass on Web Crypto in Node and in a real browser.
+- Random groups of 3 to 20 people give exactly the brute-force totals, counts and median bands.
+- Every bad input the tests try gets one plain sentence, and no raw error comes out of the engine.
+- No server, no install and no packages: the page works from a double-clicked file.
 
 ## What I learned
 
