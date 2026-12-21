@@ -24,6 +24,8 @@ const SMALL = "With fewer than 5 people, the total says more about each person."
 const CHANGED = "Refused: dee's reveal does not match their commit; start a new session.";
 const SAME_KEY = "Refused: ana and dee share a key; start a new session.";
 const DAMAGED = "A code from ben is damaged or cut; ask them to post it again.";
+const EDITED = "Refused: A code from ben in this session is damaged or was changed; ask them to " +
+  "post it again.";
 
 const texts = (selector) =>
   `[...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => node.textContent)`;
@@ -77,15 +79,23 @@ function assertMasks(shown, answer, masked) {
 
 const outcomes = (browser, id) => browser.run(texts(`#${id} li`));
 
-// changes one letter of the public key in the line `lineOf` picks, ben's key code
-async function editCode(browser, lineOf) {
+const setChat = (browser, text) => browser.run(`(() => {
+  const chat = document.getElementById("demo-chat");
+  chat.value = ${JSON.stringify(text)};
+  chat.dispatchEvent(new Event("input")); })()`);
+
+// changes the 10th character after ".K." or ".R." in the line `lineOf` picks, presses Next for
+// everyone, puts the chat back as it was and returns what each panel said
+async function editCode(browser, lineOf, kind) {
   const chat = await chatOf(browser);
   const line = lineOf(chat);
-  const at = line.indexOf(".K.") + 12;
+  const at = line.indexOf(`.${kind}.`) + 12;
   const edited = `${line.slice(0, at)}${line[at] === "A" ? "B" : "A"}${line.slice(at + 1)}`;
-  await browser.run(`(() => { const chat = document.getElementById("demo-chat");
-    chat.value = ${JSON.stringify(chat.replace(line, edited))};
-    chat.dispatchEvent(new Event("input")); })()`);
+  await setChat(browser, chat.replace(line, edited));
+  await press(browser, "next-all");
+  const lines = await outcomes(browser, "edit-outcome");
+  await setChat(browser, chat);
+  return lines;
 }
 
 const options = { skip: findBrowser() ? false : SKIP, timeout: 120000 };
@@ -143,11 +153,18 @@ test("the demo, played in a browser", options, async (t) => {
     await t.test("Edit a code of an earlier session: every panel names its poster in a note",
       async () => {
         const bensFirst = (chat) => chat.split("\n").find((line) => line.includes("ben: BU1."));
-        await editCode(browser, bensFirst);
-        await press(browser, "next-all");
-        const lines = await outcomes(browser, "edit-outcome");
+        const lines = await editCode(browser, bensFirst, "K");
         assert.equal(lines.length, 4);
         lines.forEach((line) => assert.ok(line.includes(DAMAGED), line));
+      });
+
+    await t.test("Edit a reveal of the last session: the other three refuse, naming its poster",
+      async () => {
+        const bensLast = (chat) => chat.split("\n").findLast((line) => line.includes("ben: BU1."));
+        const lines = await editCode(browser, bensLast, "R");
+        const others = NAMES.filter((name) => name !== "ben");
+        assert.deepEqual(lines.filter((line) => !line.startsWith("ben:")),
+          others.map((name) => `${name}: ${EDITED}`));
       });
 
     await t.test("Change an answer after the commit: every panel refuses, naming dee", async () => {

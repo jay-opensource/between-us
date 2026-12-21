@@ -37,6 +37,10 @@ function demoStore() {
   };
 }
 
+// why: every panel reads the same chat, so this note is the same on all four; it is shown once
+const isOtherSessions = (note) => note.startsWith("Codes from other sessions were left out");
+const ownNotes = (out) => out.notes.filter((note) => !isOtherSessions(note));
+
 const partOf = (tag, className, text = "") =>
   Object.assign(document.createElement(tag), { className, textContent: text });
 
@@ -61,7 +65,8 @@ function showPerson(person, out) {
   person.out = out;
   setLine(person.step, out.step ? stepLine(out.step, out.result) : "");
   setLine(person.refusal, out.refusal ? refusalLine(out.refusal) : "");
-  setList(person.notes, out.notes);
+  setList(person.notes, ownNotes(out));
+  setLine($("demo-other"), out.notes.find(isOtherSessions) ?? "");
   person.result.hidden = !out.result;
   if (out.result) person.result.replaceChildren(...resultParts(out.result));
   if (out.members.length) setLine($("demo-small"), smallNote(out.members));
@@ -242,7 +247,7 @@ async function copiedKey(chatText) {
 function outcomeOf(out) {
   const refusal = out.refusal ? [refusalLine(out.refusal)] : [];
   const result = out.result ? [`Result: ${resultLines(out.result).join(", ")}.`] : [];
-  return [...refusal, ...out.notes, ...result].join(" ") || stepLine(out.step, out.result);
+  return [...refusal, ...ownNotes(out), ...result].join(" ") || stepLine(out.step, out.result);
 }
 
 function showOutcomes(list) {
@@ -251,9 +256,9 @@ function showOutcomes(list) {
   list.hidden = false;
 }
 
-// why leave: after a refused session each person presses Leave this session, as on the real
-// page, so the new start code counts for them
-const leaving = () => ({ leave: true });
+// why leave: a person whose browser still holds a key or an answer from a refused session
+// presses Leave this session, as on the real page, so the new start code counts for them
+const leaving = (i) => ({ leave: group.people[i].store.keys().length > 0 });
 
 async function changeAnswer() {
   setLine($("demo-now"), "A new session, where dee's attacker posts a changed reveal.");

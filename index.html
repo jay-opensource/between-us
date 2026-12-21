@@ -27,9 +27,11 @@ chat.</p>
 <p id="demo-now" role="status" hidden></p>
 <div id="people" class="people"></div>
 <p id="demo-small" hidden></p>
+<p id="demo-other" class="hint" hidden></p>
 <div class="panel field">
 <label for="demo-chat">The shared chat</label>
-<textarea id="demo-chat" rows="12" spellcheck="false" autocomplete="off"></textarea>
+<textarea id="demo-chat" rows="12" spellcheck="false" autocomplete="off"
+  placeholder="The codes the four post will appear here."></textarea>
 </div>
 <div id="after" class="stack" hidden>
 <div class="columns">
@@ -86,10 +88,11 @@ name that holds ana's public key, taken from the chat. Then everyone presses Nex
 </section>
 <section class="panel" aria-labelledby="edit-title">
 <h3 id="edit-title">Edit any code</h3>
-<p>In the shared chat above, take any code below the last start code (the last one with .S. in
-it) and change one letter or digit after its .K., .C. or .R. to another. Then press Next for
-everyone: the changed code fails its check, and every panel refuses the session, naming who
-posted that code.</p>
+<p>In the shared chat above, take any commit or reveal code below the last start code (the last
+code with .S. in it) and change one letter or digit after its .C. or .R. to another. Then press
+Next for everyone: the changed code fails its check, and the other three panels refuse the
+session, naming who posted it. The copied-key session has only key codes, so if it is the last,
+press Play 4 people again first.</p>
 <button id="next-all" type="button">Next for everyone</button>
 <ul id="edit-outcome" hidden></ul>
 </section>
