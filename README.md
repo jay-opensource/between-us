@@ -43,7 +43,7 @@ Entry in the **Freestyle** discipline of the Code Olympics Winter Championship 2
 
 You need only a browser.
 
-- Live: https://jay-opensource.github.io/between-us/ <!-- check: live link at ship -->
+- Live: https://jay-opensource.github.io/between-us/
 - Video: a 2-minute narrated demo, https://youtu.be/3DYXM8uNHn4
 - Or clone this repository and double-click `index.html`. Nothing to install, no account, and the page sends nothing over the network.
 - Press "Play 4 people". Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day in one shared chat. Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code and press "Next for everyone".
@@ -414,5 +414,5 @@ No code was copied from these projects. The outside material is the RFC 7748 tes
 Pick one way in:
 
 - Double-click `index.html` in a clone.
-- Open https://jay-opensource.github.io/between-us/ <!-- check: live link at ship -->
+- Open https://jay-opensource.github.io/between-us/
 - Run the tests with `node --test "tests/*.test.js"` (Node 22 or newer) and `python -m unittest discover -s tests -p "*_test.py"` (Python 3.11 or newer).
