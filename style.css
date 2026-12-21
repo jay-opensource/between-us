@@ -394,6 +394,11 @@ a {
   gap: var(--s2);
 }
 
+/* Forget everything is a second button like Leave, as wide as its words */
+.outcome > button {
+  justify-self: start;
+}
+
 .word {
   font-weight: 600;
 }
