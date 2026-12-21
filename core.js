@@ -219,13 +219,19 @@ function leave(codes, name, store) {
 
 // why: a code of this session that fails its check would be read as missing, and a later step
 // would blame the wrong person or the browser; posted again intact, it counts and this stops.
-// A name with no intact K, C or R never joined, so its damaged code cannot block the session;
-// on the poster's own page it is a note, so the page can give them the code to post again
-function checkDamaged(s, own, damaged) {
-  const intact = new Set(own.map((c) => c.kind + c.name));
-  const joined = new Set(own.filter((c) => c.kind !== "S").map((c) => c.name));
-  const blocks = (d) => d.sid === s.sid && d.name !== s.name && joined.has(d.name);
-  const edited = damaged.find((d) => blocks(d) && !intact.has(d.kind + d.name));
+// Only a K once there are commits and an R once all have committed can do that; a damaged S or
+// C, or a code from a name with no intact K, C or R, is a junk line anyone can post, so a note
+function blocking(s, { sid, name, kind }) {
+  const has = (list) => Boolean(named(list, name));
+  const joined = has(s.commits) || has(s.reveals);
+  if (sid !== s.sid) return false;
+  if (kind === "K") return s.commits.length > 0 && joined && !has(s.keys);
+  return kind === "R" && has(s.members) && !missing(s.commits, s.members).length && !has(s.reveals);
+}
+
+// why: on the poster's own page it is a note, so the page can give them the code to post again
+function checkDamaged(s, damaged) {
+  const edited = damaged.find((d) => d.name !== s.name && blocking(s, d));
   const text = "in this session is damaged or was changed; ask them to post it again.";
   if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
 }
@@ -243,12 +249,12 @@ async function readSession({ codes, damaged }, name, store) {
   const own = codes.filter((c) => c.sid === s.sid);
   const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
   if (two) restart("twice", `${two.name} posted two ${KINDS[two.kind]} codes`);
-  checkDamaged(s, own, damaged);
   const all = (kind) => own.filter((c) => c.kind === kind);
   Object.assign(s, { start: all("S")[0], keys: all("K"), commits: all("C"), reveals: all("R") });
   s.job = jobOf(s.start.fields) ?? restart("bad-start", `${s.start.name}'s start code is invalid`);
   s.members = checkKeys(s.keys.slice(0, s.commits[0]?.fields[0] ?? s.keys.length));
   s.hash = await listHash(s.members);
+  checkDamaged(s, damaged);
   const another = (c) => c.fields[0] !== `${s.members.length}` || c.fields[1] !== s.hash;
   const other = s.commits.find(another);
   if (other) restart("member-list", notTheList(other.name));

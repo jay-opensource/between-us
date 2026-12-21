@@ -66,3 +66,38 @@ test("a stray saved slot does not keep me in an old session, and Leave is not ne
     const out = await advance(group.chat, ana, store);
     assert.ok(out.next?.startsWith(`BU1.${newSid}.ana.K.`), show(out));
   });
+
+// one character in the fields of `name`'s code of `kind` is changed in the chat; gives back the
+// intact code
+async function damage(group, name, kind) {
+  const { codes } = await readChat(group.chat);
+  const code = codes.findLast((c) => c.kind === kind && c.name === name).text;
+  const at = code.indexOf(`.${kind}.`) + 5;
+  group.chat = group.chat.replace(code, code.slice(0, at) + (code[at] === "Q" ? "R" : "Q") +
+    code.slice(at + 1));
+  return code;
+}
+
+const totals = async (group) => [...(await playOut(group)).values()].map((out) =>
+  out.result ? `${out.result.total}` : show(out));
+
+test("a junk line under a member's name never stops the session", async () => {
+  for (const kind of ["S", "K", "C", "R"]) {
+    const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    for (const p of group.people) await turn(group, p);
+    post(group, "zed", `BU1.${await sidOf(group.chat)}.ben.${kind}.AAAAAA`);
+    assert.deepEqual(await totals(group), ["18", "18", "18"], kind);
+  }
+});
+
+test("a damaged S or C is a note at every step, for every member", async () => {
+  for (const kind of ["S", "C"]) {
+    const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    post(group, "zed", `BU1.${await sidOf(group.chat)}.ben.${kind}.AAAAAA`);
+    for (let i = 0; i < 3; i++) {
+      for (const p of group.people) assert.equal((await turn(group, p)).refusal, null, kind);
+    }
+  }
+});
