@@ -67,7 +67,7 @@ A code is one line: `BU1.<session>.<name>.<kind>.<fields>.<check>`. The kinds ar
 
 **Fingerprint.** The fingerprint, also made in `summary`, is the first 10 base64 characters of SHA-256 over the start code and every member's K, C and R, sorted and joined by line feeds. A code from someone who is not a member is left out of it, so it cannot change it. Every member compares the fingerprint in the chat.
 
-**Hash inputs.** Every hash that makes a pair key, a mask, the member-list hash or a commit takes the JSON of an array of strings, with binary values as base64, as UTF-8 bytes (`hashOf`). That encoding is unambiguous: `["1","12"]` and `["11","2"]` differ. Names are sorted by their UTF-8 bytes, as Python sorts them. Python's `json.dumps(fields, ensure_ascii=False, separators=(",", ":"))` gives the same bytes, so a program outside this one can recompute every value. <!-- check: P6 --> The code check and the fingerprint hash the code text itself.
+**Hash inputs.** Every hash that makes a pair key, the member-list hash or a commit, and every HMAC message that makes a mask, is the JSON of an array of strings, with binary values as base64, as UTF-8 bytes (`hashOf`, `masksOf`). That encoding is unambiguous: `["1","12"]` and `["11","2"]` differ. Names are sorted by their UTF-8 bytes, as Python sorts them. Python's `json.dumps(fields, ensure_ascii=False, separators=(",", ":"))` gives the same bytes, so a program outside this one can recompute every value. <!-- check: P6 --> The code check and the fingerprint hash the code text itself.
 
 ## What it refuses
 
