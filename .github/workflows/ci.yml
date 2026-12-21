@@ -37,6 +37,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # why: the committed fixture.json may come from an older core.js; rebuilt from this one, a
+      # change to core.js that the Python check computes differently fails here
+      - name: Rebuild tests/fixture.json from this core.js
+        run: node --test tests/make-fixture.test.js
+        env:
+          BU_WRITE_FIXTURE: 1
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
