@@ -2,7 +2,7 @@
 // Each test is one break-round finding, kept as the case that failed before its fix.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { advance, startCode, readChat, makeCode, newKeys } = require("../core.js");
+const { advance, startCode, readChat, makeCode, newKeys, toB64 } = require("../core.js");
 const { memoryStore, makeGroup, post, start, turn, playOut } = require("./test_group.js");
 
 const sidOf = async (chat) => (await readChat(chat)).codes[0].sid;
@@ -207,5 +207,38 @@ test("a saved C and R that are not my own codes of this session: damaged", async
   ];
   for (const change of changes) {
     assert.deepEqual((await savedChanged(2, "r", change)).refusal, DAMAGED, `${change}`);
+  }
+});
+
+test("an option of 100 characters is taken, 101 or 200,000 is refused saying the limit",
+  async () => {
+    const text = "An option is at most 100 characters; shorten the long one.";
+    assert.equal((await startCode("w", "ana", "P", { labels: ["a".repeat(100), "b"] })).refusal,
+      null);
+    for (const size of [101, 200000]) {
+      const out = await startCode("w", "ana", "P", { labels: ["a".repeat(size), "b"] });
+      assert.deepEqual(out.refusal, { code: "bad-start", text }, `${size}`);
+    }
+  });
+
+test("a start code in the chat with an option over 100 characters names its poster",
+  async () => {
+    for (const size of [101, 200000]) {
+      const labels = Buffer.from(JSON.stringify(["a".repeat(size), "b"])).toString("base64");
+      const start = await makeCode("vote-abcd", "eve", "S", ["P", labels.replace(/=+$/, "")]);
+      const out = await advance(`eve: ${start}\n`, { name: "ana" }, memoryStore());
+      const text = "eve's start code is invalid; start a new session.";
+      assert.deepEqual(out.refusal, { code: "bad-start", text }, `${size}`);
+    }
+    const labels = Buffer.from(JSON.stringify(["a".repeat(100), "b"])).toString("base64");
+    const start = await makeCode("vote-abcd", "eve", "S", ["P", labels.replace(/=+$/, "")]);
+    const out = await advance(`eve: ${start}\n`, { name: "ana" }, memoryStore());
+    assert.ok(out.next?.startsWith("BU1.vote-abcd.ana.K."), show(out));
+  });
+
+test("base64 of any length, past what fits in one call's arguments", () => {
+  for (const size of [0, 1, 4095, 4096, 4097, 300000]) {
+    const bytes = Buffer.alloc(size, 7);
+    assert.equal(toB64(bytes), bytes.toString("base64").replace(/=+$/, ""), `${size}`);
   }
 });

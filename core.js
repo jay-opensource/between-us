@@ -24,7 +24,15 @@ function refuse(code, text) {
 const restart = (code, why) => refuse(code, `${why}; start a new session.`);
 
 const utf8 = (text) => new TextEncoder().encode(text);
-const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=+$/, "");
+// why chunks: spreading a long array as call arguments overflows the stack
+function toB64(bytes) {
+  const all = new Uint8Array(bytes);
+  let text = "";
+  for (let at = 0; at < all.length; at += 4096) {
+    text += String.fromCharCode(...all.subarray(at, at + 4096));
+  }
+  return btoa(text).replace(/=+$/, "");
+}
 const randomB64 = (size) => toB64(crypto.getRandomValues(new Uint8Array(size)));
 
 // why: one spelling per value, so a copied key cannot pass as new by changing its unused bits
@@ -200,7 +208,9 @@ const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").trim()
 // why: a bidirectional control turns text around on screen ("\u202Eon" shows as "no"), so two
 // labels that differ could still look alike
 const BIDI = /\p{Bidi_Control}/u;
-const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" && !BIDI.test(label);
+const OPTION_MAX = 100;
+const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" &&
+  !BIDI.test(label) && [...label].length <= OPTION_MAX;
 const isLabels = (labels) => Array.isArray(labels) && labels.length >= 2 && labels.length <= 20 &&
   labels.every(isLabel) && new Set(labels.map(shownAs)).size === labels.length;
 
@@ -209,6 +219,15 @@ function jobOf([kind, ...rest]) {
   if (kind === "T" && rest.length === 2 && min >= 0n && min <= max) return { kind, min, max };
   const labels = ["P", "B"].includes(kind) && rest.length === 1 ? labelsOf(rest[0]) : null;
   return isLabels(labels) ? { kind, labels } : null;
+}
+
+// why: a typed start names what to change; a start read from the chat names its poster instead
+function startProblem([kind, ...rest]) {
+  const labels = kind === "T" ? null : labelsOf(rest[0]);
+  const long = (label) => typeof label === "string" && [...label].length > OPTION_MAX;
+  const tooLong = `An option is at most ${OPTION_MAX} characters; shorten the long one.`;
+  return Array.isArray(labels) && labels.some(long) ? tooLong :
+    "Check the job, the options and the range.";
 }
 
 // why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below
@@ -222,7 +241,7 @@ async function makeStart(word, name, job, options) {
   const words = "A session word is 1 to 20 small letters, digits or dashes.";
   if (typeof word !== "string" || !/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
   // why 3: the smallest group, so a range too big for 3 people is too big for any group
-  checkTop(jobOf(fields) ?? refuse("bad-start", "Check the job, the options and the range."), 3);
+  checkTop(jobOf(fields) ?? refuse("bad-start", startProblem(fields)), 3);
   const sid = `${word}-${randomB64(12).replace(/[+/]/g, "").slice(0, 4)}`;
   return { next: await makeCode(sid, nameOf(name), "S", fields) };
 }
