@@ -20,6 +20,7 @@ const AGAIN_JOB = { ...DEMO_JOBS[0], word: "pay-again" };
 const COPY_JOB = { ...DEMO_JOBS[0], word: "copy-key" };
 const DEMO_BUTTONS = ["play", "tamper-answer", "tamper-key", "next-all"];
 const OUTCOME_LISTS = ["answer-outcome", "key-outcome", "edit-outcome"];
+const PLAY_FIRST = "Press Play 4 people first.";
 const POST_MS = 250;
 const JOB_MS = 800;
 const group = { people: [], posts: 0, records: [] };
@@ -125,8 +126,14 @@ async function playJob(job, n) {
   return { job, sid, results: group.people.map((person) => person.out.result) };
 }
 
-async function playAll() {
+// why: each run starts a new session, and a key or answer kept from an old one would only get in
+// its way; a real person would press Leave this session or Forget everything
+function freshStores() {
   for (const person of group.people) person.store = demoStore();
+}
+
+async function playAll() {
+  freshStores();
   Object.assign(group, { posts: 0, records: [] });
   $("demo-chat").value = "";
   for (const id of ["after", ...OUTCOME_LISTS]) $(id).hidden = true;
@@ -222,7 +229,7 @@ function showMask() {
 
 const lastSession = async (chatText) => {
   const { codes } = await readChat(chatText);
-  return { codes, sid: codes.findLast((code) => code.kind === "S").sid };
+  return { codes, sid: codes.findLast((code) => code.kind === "S")?.sid };
 };
 
 // dee's attacker for "Change an answer after the commit". Like a real attacker it has only the
@@ -231,7 +238,9 @@ const lastSession = async (chatText) => {
 // as a new, well-formed R in place of the real one
 async function changedReveal(chatText, store) {
   const { sid } = await lastSession(chatText);
-  const [, real] = JSON.parse(store.get(`bu:${sid}:dee:r`));
+  const saved = store.get(`bu:${sid}:dee:r`);
+  if (!saved) return setLine($("demo-now"), PLAY_FIRST);
+  const [, real] = JSON.parse(saved);
   const masked = BigInt.asUintN(64, BigInt(real.split(".")[4]) + 25000n);
   return makeCode(sid, "dee", "R", [`${masked}`, fresh16()]);
 }
@@ -241,6 +250,7 @@ async function changedReveal(chatText, store) {
 async function copiedKey(chatText) {
   const { codes, sid } = await lastSession(chatText);
   const ana = codes.find((code) => code.sid === sid && code.kind === "K" && code.name === "ana");
+  if (!ana) return setLine($("demo-now"), PLAY_FIRST);
   return makeCode(sid, "dee", "K", [ana.fields[0], fresh16()]);
 }
 
@@ -256,15 +266,12 @@ function showOutcomes(list) {
   list.hidden = false;
 }
 
-// why leave: a person whose browser still holds a key or an answer from a refused session
-// presses Leave this session, as on the real page, so the new start code counts for them
-const leaving = (i) => ({ leave: group.people[i].store.keys().length > 0 });
-
 async function changeAnswer() {
   setLine($("demo-now"), "A new session, where dee's attacker posts a changed reveal.");
   showAnswers(AGAIN_JOB);
+  freshStores();
   await startAs("ana", AGAIN_JOB);
-  await everyone(leaving);
+  await everyone(() => ({}));
   await everyone((i) => ({ answer: PAY[i], ready: true }));
   await everyone(() => ({}), { dee: changedReveal });
   await everyone(() => ({}));
@@ -274,8 +281,9 @@ async function changeAnswer() {
 async function copyKey() {
   setLine($("demo-now"), "A new session, where dee's attacker posts ana's key as dee's.");
   showAnswers(COPY_JOB);
+  freshStores();
   await startAs("dee", COPY_JOB);
-  await everyone(leaving, { dee: copiedKey });
+  await everyone(() => ({}), { dee: copiedKey });
   await everyone(() => ({}));
   showOutcomes($("key-outcome"));
 }

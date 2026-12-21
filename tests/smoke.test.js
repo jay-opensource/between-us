@@ -175,7 +175,11 @@ test("the demo, played in a browser", options, async (t) => {
       assert.equal(deeReveals.length, 1, "the attacker's R stands in place of dee's real one");
     });
 
-    await t.test("Copy someone's key: every panel refuses, naming ana and dee", async () => {
+    // why the empty chat: the stores still hold the last attack's session, which a judge's
+    // cleared chat no longer has; the attack must not depend on it
+    await t.test("Copy someone's key, after the chat was emptied: every panel refuses, naming ana " +
+      "and dee", async () => {
+      await setChat(browser, "");
       await press(browser, "tamper-key");
       const lines = await outcomes(browser, "key-outcome");
       NAMES.forEach((name, i) => assert.ok(lines[i].startsWith(`${name}: ${SAME_KEY}`), lines[i]));
