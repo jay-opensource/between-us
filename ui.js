@@ -283,6 +283,21 @@ function hideAnswer() {
   page.shownJob = "";
 }
 
+// what a press brings into view: the code to post, else the result; a refusal about a field
+// has already moved focus to that field
+function viewTarget(out) {
+  if (out.next) return "next-code";
+  return out.result ? "result" : "";
+}
+
+// why nearest: the page moves only as far as it must; smooth only for those who allow motion
+function bringIntoView(id) {
+  if (!id) return;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $(id).scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  if (id === "next-code") $(id).querySelector("[data-copy]").focus({ preventScroll: true });
+}
+
 function showOutcome(out, me) {
   const where = { make: false, total: !page.job?.labels };
   const field = showRefusal(out.refusal, $("refusal"), where);
@@ -297,6 +312,7 @@ function showOutcome(out, me) {
   else if (me.leave && !out.refusal) hideAnswer();
   // why: a refusal shown by its field leaves nothing else to show here
   $("outcome").hidden = Boolean(field);
+  bringIntoView(viewTarget(out));
 }
 
 function syncTick() {
@@ -395,4 +411,5 @@ if (typeof document === "object") openPage();
 // Node tests load the pure parts; only Node has `module`.
 if (typeof module === "object") module.exports = { tickView, meOf, leaveLine, capNotes, stepLine,
   todoLine, resultLines, refusalLine, fieldFor, membersLine, smallNote, rangeLine, linesOf,
-  missingChoice, localStore, forgetAll, forgetPress, canMakeKeys, choiceOf, textElement };
+  missingChoice, localStore, forgetAll, forgetPress, canMakeKeys, choiceOf, textElement,
+  viewTarget };

@@ -257,10 +257,12 @@ function fakeNode() {
   node.setAttribute = (key, value) => void (node.attributes[key] = value);
   node.removeAttribute = (key) => void delete node.attributes[key];
   node.focus = () => void (node.focused = true);
+  // the spread makes the object in this realm, so deepEqual can compare it
+  node.scrollIntoView = (how) => void (node.scrolled = { ...how });
   return node;
 }
 
-async function loadPage(reply, made = () => ({})) {
+async function loadPage(reply, made = () => ({}), still = false) {
   const nodes = new Map();
   const body = fakeNode();
   const byId = (id) => nodes.get(id) ?? nodes.set(id, fakeNode()).get(id);
@@ -271,6 +273,7 @@ async function loadPage(reply, made = () => ({})) {
   localStorage.clear = () => localStorage.map.clear();
   const context = { document, localStorage, navigator: {}, crypto: globalThis.crypto, advance };
   Object.assign(context, { startCode: async () => made(), setTimeout, clearTimeout, Date });
+  context.matchMedia = (query) => ({ matches: still && query.includes("reduce") });
   vm.runInContext("", vm.createContext(context));
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "ui.js"), "utf8"), context);
   while (body.dataset.ready !== "yes") await new Promise((done) => setImmediate(done));
@@ -470,4 +473,22 @@ test("Forget needs two presses, deletes only bu: keys and hides what it deleted"
   assert.equal(page.byId("forgotten").textContent, "Deleted 2 saved items from this browser.");
   assert.equal(page.byId("outcome").hidden, true);
   assert.equal(page.byId("answer-part").hidden, true);
+});
+
+test("a press brings the code to post into view, else the result, else nothing", () => {
+  const result = { fingerprint: "AB" };
+  assert.equal(ui.viewTarget({ next: "BU1.k", result: null }), "next-code");
+  assert.equal(ui.viewTarget({ next: null, result }), "result");
+  assert.equal(ui.viewTarget({ next: null, result: null, refusal: { text: "no" } }), "");
+});
+
+test("a Next that gives a code to post scrolls to it and moves focus to its Copy", async () => {
+  for (const still of [false, true]) {
+    const page = await loadPage(() => ({ ...listReply(), next: "BU1.k" }), undefined, still);
+    await page.press("next");
+    const box = page.byId("next-code");
+    assert.deepEqual(box.scrolled, { block: "nearest", behavior: still ? "auto" : "smooth" });
+    assert.equal(box.querySelector("[data-copy]").focused, true);
+    assert.equal(page.byId("result").scrolled, undefined);
+  }
 });
