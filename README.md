@@ -170,9 +170,7 @@ No code was copied from these projects. The only outside material is the RFC 774
 
 ## How AI tools were used
 
-<!-- check: user confirms -->
-
-The entrant works alone. They chose the idea, the discipline, the cuts and every decision listed above. The code, the tests and the reviews were written by Claude Code (Anthropic's Claude), working as several agents under the entrant's direction, tests first. Separate agent runs attacked the design and the code; the problems they proved and their fixes are in the git history. This README was drafted the same way and checked against the code. The entrant can explain every part of the code, as the event's rule 4 asks.
+Claude Code wrote most of the code and tests under my direction. I chose the idea, the design decisions and the cuts, and reviewed the work.
 
 ## Run it
 
