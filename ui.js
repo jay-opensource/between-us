@@ -15,12 +15,16 @@ const FORGET = "Forget everything";
 const AGAIN = "Press again to forget every saved key and answer in this browser";
 const LEFT = "You left this session.";
 const NEED_NEXT = "Press Next to see the member list for this chat.";
+const READING = "Reading the chat…";
 const TICK_HINT = "Tick it after each paste and Next, so you confirm the list you can see.";
 // the inputs of each field a refusal can be about; its error line has the id "<field>-error"
 const FIELD_PARTS = { name: ["name"], word: ["word"], range: ["min", "max"], options: ["options"],
   answer: ["answer"], choices: ["choice-answer"] };
 const NOTES_SHOWN = 20;
 const ARMED_MS = 5000;
+// why a pause: reading a long paste can hold the page for seconds, so the reading line is
+// drawn first
+const PAINT_MS = 50;
 // shown: the chat text and name for which a Next last showed the member list
 const page = { store: null, job: null, shownJob: "", shown: null, noKeys: false, armedUntil: 0,
   timer: 0 };
@@ -303,6 +307,7 @@ function syncTick() {
 
 function setBusy(busy) {
   for (const id of ["next", "leave"]) $(id).disabled = busy || page.noKeys;
+  setLine($("reading"), busy ? READING : "");
 }
 
 async function pressNext(leave) {
@@ -311,6 +316,7 @@ async function pressNext(leave) {
   const me = meOf({ ...typed, answer: answerOf(), tick, shown: page.shown, leave });
   if (missingChoice(page.job, me.answer, me.ready)) return setLine($("todo"), CHOOSE);
   setBusy(true);
+  await new Promise((done) => setTimeout(done, PAINT_MS));
   const out = await advance(typed.chat, me, page.store);
   setBusy(false);
   showOutcome(out, me);
@@ -340,6 +346,7 @@ function pressForget() {
   setLine($("forgotten"), `Deleted ${count} saved ${items} from this browser.`);
   // why hide: the codes on screen came from keys that are now gone
   $("outcome").hidden = true;
+  setLine($("todo"), "");
   hideAnswer();
   syncTick();
 }

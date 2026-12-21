@@ -99,30 +99,34 @@ people again first.</p>
 
 <h2>Use it with your group</h2>
 
-<section class="panel" aria-label="Your name">
-<label for="name">Your name</label>
+<section class="panel flow" aria-label="Your steps">
+<div class="field">
+<h3><label for="name">1. Your name</label></h3>
 <input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
   aria-describedby="name-hint name-error">
 <p id="name-hint" class="hint">1 to 20 letters, digits or dashes, the same all through the
 session.</p>
 <p id="name-error" class="refused" hidden></p>
-</section>
+</div>
 
-<section class="panel" aria-labelledby="start-title">
-<h2 id="start-title">Start a session</h2>
-<p class="hint">Only the person who starts the session does this.</p>
+<details id="start" class="start">
+<summary>Start a new session (only the person who starts does this)</summary>
+<div class="field">
 <label for="word">Session word</label>
 <input id="word" autocomplete="off" autocapitalize="off" spellcheck="false"
   aria-describedby="word-hint word-error">
 <p id="word-hint" class="hint">1 to 20 small letters, digits or dashes, for example
 team-pay.</p>
 <p id="word-error" class="refused" hidden></p>
+</div>
+<div class="field">
 <label for="job">Job</label>
 <select id="job">
 <option value="T">Total</option>
 <option value="P">Poll</option>
 <option value="B">Spread over bands</option>
 </select>
+</div>
 <div id="range" class="pair">
 <div class="field">
 <label for="min">Minimum</label>
@@ -148,20 +152,21 @@ team-pay.</p>
 <button type="button" class="second" data-share hidden>Share</button>
 </div>
 <p data-said role="status" hidden></p>
-<p>Post this in the group chat, then paste the chat here and press Next.</p>
+<p>Post this in the group chat, then paste the chat below and press Next.</p>
 </div>
-</section>
+</details>
 
-<section class="panel" aria-labelledby="chat-title">
-<h2 id="chat-title">The chat</h2>
-<label for="chat">Paste the whole group chat here</label>
+<div class="field">
+<h3><label for="chat">2. Paste the whole group chat</label></h3>
 <textarea id="chat" rows="8" spellcheck="false" autocomplete="off"
   aria-describedby="chat-hint"></textarea>
 <p id="chat-hint" class="hint">Other messages and old sessions in it do no harm.</p>
-</section>
+</div>
 
-<section id="answer-part" class="panel" aria-labelledby="answer-title" hidden>
-<h2 id="answer-title">Your answer</h2>
+<div id="answer-part" class="field" role="group" aria-labelledby="answer-title" hidden>
+<h3 id="answer-title">3. Your answer and the member list</h3>
+<p id="members"></p>
+<p id="small" hidden></p>
 <div id="total-answer" class="field">
 <label for="answer">Your number</label>
 <input id="answer" inputmode="numeric" autocomplete="off"
@@ -174,13 +179,16 @@ team-pay.</p>
 <div id="choices"></div>
 <p id="choices-error" class="refused" hidden></p>
 </fieldset>
-<p id="members"></p>
-<p id="small" hidden></p>
 <label class="check"><input id="ready" type="checkbox"> The member list is right</label>
 <p id="tick-hint" class="hint">Tick it after each paste and Next, so you confirm the list you can see.</p>
-</section>
+</div>
 
+<p id="todo" class="todo" hidden></p>
+<div class="row">
 <button id="next" type="button" class="next">Next</button>
+<p id="reading" role="status" hidden></p>
+</div>
+</section>
 
 <section id="outcome" class="panel" aria-label="What happens now" hidden>
 <p id="refusal" class="refused" role="alert" hidden></p>
@@ -193,7 +201,6 @@ team-pay.</p>
 <p data-said role="status" hidden></p>
 <p>Post this in the group chat, then paste the chat here again and press Next.</p>
 </div>
-<p id="todo" hidden></p>
 <div id="result" class="result" role="status" hidden>
 <p class="word">Result:</p>
 <ul id="result-lines"></ul>

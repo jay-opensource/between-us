@@ -296,8 +296,25 @@ summary {
   cursor: pointer;
 }
 
-details p {
+details.panel p {
   margin-top: var(--s2);
+}
+
+/* the real flow: numbered steps in one panel, Start folded away for the one who starts */
+.flow {
+  gap: var(--s4);
+}
+
+h3 > label {
+  font: inherit;
+}
+
+details.start > :not(summary) {
+  margin-top: var(--s2);
+}
+
+.todo {
+  font-weight: 600;
 }
 
 a {

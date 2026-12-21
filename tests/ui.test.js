@@ -415,6 +415,18 @@ test("a refused start range shows by the range and marks both ends", async () =>
   assert.equal(page.byId("min").attributes["aria-invalid"], undefined);
 });
 
+test("while Next reads the chat the page says so, and Next waits", async () => {
+  let seen = null;
+  const page = await loadPage(() => {
+    seen = { line: page.byId("reading").textContent, next: page.byId("next").disabled };
+    return listReply();
+  });
+  await page.press("next");
+  assert.deepEqual(seen, { line: "Reading the chat…", next: true });
+  assert.equal(page.byId("reading").hidden, true);
+  assert.equal(page.byId("next").disabled, false);
+});
+
 test("a refused Leave does not say the person left", async () => {
   const refused = () => ({ refusal: { code: "x", text: "no" }, notes: [], step: null });
   const page = await loadPage(refused);
