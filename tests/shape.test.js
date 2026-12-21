@@ -165,9 +165,36 @@ for (const [name, src, expected] of fixtures) {
   });
 }
 
-for (const file of ["core.js", "ui.js"]) {
-  const full = path.join(__dirname, "..", file);
-  test(`${file} follows the code rules`, { skip: !fs.existsSync(full) }, () => {
-    assert.deepEqual(analyse(fs.readFileSync(full, "utf8")), []);
+const root = path.join(__dirname, "..");
+const scripts = fs.readdirSync(root).filter((file) => file.endsWith(".js"));
+const sourceOf = (file) => fs.readFileSync(path.join(root, file), "utf8");
+
+test("the rules are checked on every script in the root, core.js and ui.js among them", () => {
+  assert.ok(scripts.includes("core.js") && scripts.includes("ui.js"), scripts.join(", "));
+});
+
+for (const file of scripts) {
+  test(`${file} follows the code rules`, () => {
+    assert.deepEqual(analyse(sourceOf(file)), []);
   });
 }
+
+// why: the page loads its scripts as classic scripts, which share one global scope, so a name
+// declared at the top of two files is an error (const) or silently replaces the first (function)
+const TOP = /^(?:async\s+)?(?:const|let|var|class|function\*?)\s+([\w$]+)/gm;
+const topNames = (src) => [...clean(src).matchAll(TOP)].map((match) => match[1]);
+
+test("checker: top-level names are found, and not in strings or comments", () => {
+  const src = "const a = 1;\nasync function b() {\n  const inner = 2;\n}\n// const c\nlet d;\n";
+  assert.deepEqual(topNames(src), ["a", "b", "d"]);
+});
+
+test("no two scripts in the root declare the same top-level name", () => {
+  const seen = new Map();
+  for (const file of scripts) {
+    for (const name of topNames(sourceOf(file))) {
+      assert.ok(!seen.has(name), `${name} is declared in ${seen.get(name)} and ${file}`);
+      seen.set(name, file);
+    }
+  }
+});
