@@ -58,14 +58,14 @@ You need only a browser.
 | 7 to 8 min | Run `python -m unittest discover -s tests -p "*_test.py"` (Python 3.11 or newer) | `Ran 16 tests` and `OK`: a separate X25519 in Python recomputes three saved sessions |
 | 8 to 10 min | Read the code below | One masked-sum function serves all three jobs |
 
-**Where to look in the code.** The engine's functions, in the files listed under [What is in it](#-what-is-in-it):
+**Where to look in the code.** The engine's main functions, and the file each is in (all files: [What is in it](#-what-is-in-it)):
 
 | Function or file | What it shows |
 |---|---|
-| `advance(chatText, me, store)` | Reads the whole pasted chat again and returns the next code to post, or the result |
-| `checkKeys`, `pairKey` | The key checks, and the pair key two members share |
-| `masksOf`, `commit`, `commitOf` | The masks that cancel in the sum, and the commit that fixes each masked answer |
-| `resultOf`, `summary` | The sum mod 2^64, its checks, and the fingerprint |
+| `advance(chatText, me, store)` in `core.js` | Reads the whole pasted chat again and returns the next code to post, or the result |
+| `checkKeys`, `pairKey` in `keys.js` | The key checks, and the pair key two members share |
+| `masksOf`, `commit`, `commitOf` in `result.js` | The masks that cancel in the sum, and the commit that fixes each masked answer |
+| `resultOf`, `summary` in `result.js` | The sum mod 2^64, its checks, and the fingerprint |
 | `tests/attacks.test.js` | The attacks, each with the refusal it must get |
 | `tests/smoke.test.js` | The demo in headless Chrome, with every result worked out by hand |
 | `tests/recompute_test.py` | The outside check, with its own X25519 and the standard library only |
@@ -172,7 +172,7 @@ The C fixes every masked answer before anyone reveals. Without it, the last pers
 </tr>
 <tr>
 <td><img src="docs/assets/screens/columns.png" alt="The two columns: on the left the masked numbers in each reveal code, on the right the total of 233000, the bands and the poll that each person learned"><br><sub><b>The two columns.</b> What the chat saw, beside what each person learned.</sub></td>
-<td><img src="docs/assets/screens/see-for-yourself.png" alt="See for yourself: dee's total code and the answer 75000, with the mask that turns 75000 into exactly the number in dee's code"><br><sub><b>See for yourself.</b> Without the pair keys, any answer fits a code.</sub></td>
+<td><img src="docs/assets/screens/see-for-yourself.png" alt="See for yourself: dee's total code and the answer 12345, with the mask that turns 12345 into exactly the number in dee's code"><br><sub><b>See for yourself.</b> Without the pair keys, any answer fits a code.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/assets/screens/attacks.png" alt="The two attacks: a changed reveal for dee is refused by all four panels, naming dee, and ana's key posted as dee's is refused by all four, naming ana and dee"><br><sub><b>Two attacks.</b> Every panel refuses, naming who did it.</sub></td>
@@ -251,15 +251,15 @@ Each line comes from a command you can run.
 | Random groups of 3 to 20 | Every total, count and median band equals the brute-force answer, and every member gets the same fingerprint: 100 groups by default, 1,000 with `BU_LONG=1` | `BU_LONG=1 node --test "tests/*.test.js"` |
 | Python recompute | Every key, mask, commit, total and fingerprint of three saved sessions recomputed with its own X25519, and each of 12 changes to one value refused (`Ran 16 tests`, `OK`) | `python -m unittest discover -s tests -p "*_test.py"` |
 | RFC 7748 | X25519's test vectors pass three ways: on Web Crypto in Node (section 5.2 vectors 1 and 2, and the section 6.1 example), in the self-test page in a real browser, and in the Python X25519 | the two commands above |
-| Masks look random | A chi-square test that masked values are spread evenly | `node --test tests/random.test.js` |
+| Masked values spread evenly | A chi-square test over the bytes of masked values | `node --test tests/random.test.js` |
 | The demo in a browser | Every result worked out by hand, both attacks refused, no sideways scroll at 320 pixels, no console error | `node --test tests/smoke.test.js` |
-| Do the tests catch wrong code? | Each of eight hand-made changes to `core.js` failed the suite | see below |
+| Do the tests catch wrong code? | Each of eight hand-made changes to the engine, tried at ship, failed the suite | see below |
 
-**The privacy attacks, and what they get.** The demo's two attacks and the attack tests each end in a refusal that names the poster:
+**The privacy attacks, and what they get.** Each of the demo's two attacks ends in a refusal on all four panels, naming who did it:
 
 - A changed reveal for dee: "Refused: dee's reveal does not match their commit; start a new session." on all four panels.
 - Ana's key posted as dee's: "Refused: ana and dee share a key; start a new session." on all four panels.
-- The tests also try a second or changed reveal, a copied or misnamed key, a late key, a commit to another member list, a store cleared mid-way, forged counts, trying every poll answer against a C, and edited codes.
+- The attack tests also try a second or changed reveal, a copied or misnamed key, a late key, a commit to another member list, a store cleared mid-way, forged counts, trying every poll answer against a C, and edited codes.
 
 ### Run the checks yourself
 
@@ -269,7 +269,7 @@ Run the whole suite with one command. You need Node 22 or newer and no packages:
 node --test "tests/*.test.js"
 ```
 
-By default it runs 100 random groups and took about 24 to 28 seconds here (207 tests: 206 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
+By default it runs 100 random groups. The last run here took 63 seconds, on a computer busy with other work (207 tests: 206 passed, 1 skipped on purpose; Node 22.22.1). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
 
 ```
 BU_LONG=1 node --test "tests/*.test.js"
