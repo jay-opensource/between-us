@@ -249,11 +249,12 @@ Between Us does not protect against everything:
 
 ## Prior art
 
-No project doing the whole idea was found: no server, no organiser and no install, with the group chat as the only channel, a commit step and the proof on screen. <!-- check: rivals re-check --> Masked sums, secure aggregation and multiparty computation in the browser are not new, and this project does not claim them. The new part is the whole package.
+No project doing the whole idea was found: no server, no organiser and no install, with the group chat as the only channel, a commit step and the proof on screen. Masked sums, secure aggregation and multiparty computation in the browser are not new, and this project does not claim them. The new part is the whole package.
 
 The closest work:
 
 - Bonawitz et al., "Practical Secure Aggregation for Federated Learning on User-Held Data", arXiv 1611.04482 (https://arxiv.org/abs/1611.04482). It describes secure aggregation, where parties "collaboratively compute the sum of those values without revealing the values themselves". Between Us builds on this scheme.
+- Royal-lobster/BallotZero: browser voting with the same idea of pairwise ECDH masks that cancel in the sum (a DC-net). Each voter connects a crypto wallet, and the election's creator sets it up and collects every ballot link to tally; if a voter drops out, the tally is lost.
 - systemslibrarian/crypto-lab-silent-tally: a browser demo of secure summation with Shamir secret sharing, in which five hospitals' inputs are shown on one screen. Its source is TypeScript and Rust, built with npm.
 - multiparty/web-mpc (Boston University): web-based surveys with multiparty computation. It needs Node.js, MongoDB and a server, and one person creates the session and keeps the key that unmasks the result.
 - ammartahir24/SecureAggregation: Bonawitz's algorithm in Python, with a Flask and Socket.IO server, for machine learning.
