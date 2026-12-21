@@ -99,9 +99,6 @@ async function editCode(browser, lineOf, kind) {
 }
 
 const options = { skip: findBrowser() ? false : SKIP, timeout: 120000 };
-// why todo: core.js still tells the poster their key is not in this browser; the core change
-// that names their own changed code is not in this branch yet
-const OWN_TODO = { todo: "waits for core's sentence for one's own changed code" };
 
 test("the demo, played in a browser", options, async (t) => {
   const browser = await openPage(PAGE);
@@ -174,7 +171,7 @@ test("the demo, played in a browser", options, async (t) => {
       });
 
     await t.test("Edit a reveal of the last session: the poster's panel says its own code was " +
-      "damaged", OWN_TODO, () => {
+      "damaged", () => {
       const ben = edited.find((line) => line.startsWith("ben: "));
       assert.match(ben, /^ben: Refused: .*damaged/);
       assert.doesNotMatch(ben, /browser/);

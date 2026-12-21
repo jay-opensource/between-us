@@ -297,7 +297,7 @@ test("four people sharing one store never overwrite each other", async () => {
   for (const person of group.people) await turn(group, person);
   assert.deepEqual(shared.keys(), fields("r"));
   for (const result of results(await playOut(group))) assert.equal(result.total, 105n);
-  assert.deepEqual(shared.keys(), []);
+  assert.deepEqual(shared.keys(), fields("done"));
 });
 
 test("a member mid-way finishes the session after a second and a prank start code", async () => {

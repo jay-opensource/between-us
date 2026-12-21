@@ -317,7 +317,7 @@ async function editDee(group, kind) {
 const EDITS = [
   ["her R after the result", "R", (group) => playOut(group)],
   ["her K after the commits", "K", async (group) => [await round(group), await round(group)]],
-  ["her C before the reveals", "C", async (group) => [await round(group), await round(group)]],
+  ["her C after the result", "C", (group) => playOut(group)],
 ];
 
 test("one character of dee's code edited in the chat: the others are refused, naming her",
@@ -333,14 +333,21 @@ test("one character of dee's code edited in the chat: the others are refused, na
   }
 });
 
-test("dee's C damaged: her own page gives it again, and once she posts it all finish", async () => {
+// why a note: anyone can post a damaged C under any name, so a refusal would let one junk line
+// stop the session; her missing C only keeps the others waiting for her
+test("dee's C damaged: a note for all, her own page gives it again, then all finish",
+  async () => {
   const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
   await start(group, "pay", "T", { min: 0, max: 100 });
   await round(group);
   await round(group);
   const intact = await editDee(group, "C");
   const outs = await everyone(group);
-  refusedNaming(outs.slice(0, 3), "edited", "dee");
+  for (const out of outs.slice(0, 3)) {
+    assert.equal(out.refusal, null, JSON.stringify(out.refusal));
+    assert.deepEqual(out.step.waitingFor, ["dee"]);
+    assert.ok(out.notes.some((note) => /\bdee\b.*damaged/.test(note)), out.notes.join(" | "));
+  }
   assert.equal(outs[3].next, intact, JSON.stringify(outs[3].refusal));
   assert.ok(outs[3].notes.some((note) => /\bdee\b.*damaged/.test(note)), outs[3].notes.join(" | "));
   post(group, "dee", outs[3].next);

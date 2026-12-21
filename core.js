@@ -10,7 +10,11 @@ const SID = String.raw`[a-z0-9-]{1,20}-[A-Za-z0-9]{4}`;
 const HIDDEN = /\p{Default_Ignorable_Code_Point}/u;
 const ALL_HIDDEN = new RegExp(HIDDEN, "gu");
 const NAME = String.raw`[\p{L}\p{M}\p{N}\p{Default_Ignorable_Code_Point}-]{1,20}`;
-const TYPED = new RegExp(`^(?!.*${HIDDEN.source})${NAME}$`, "u");
+// why: a name that starts with a mark or a dash shows blank or joins the text before it
+const LETTER = String.raw`[\p{L}\p{N}]`;
+const FIRST = new RegExp(`^${LETTER}`, "u");
+const TYPED = new RegExp(`^(?!.*${HIDDEN.source})(?=${LETTER})${NAME}$`, "u");
+const unshown = (name) => HIDDEN.test(name) || !FIRST.test(name);
 // why: at most 4 fields, so a long hostile paste is searched in linear time, not quadratic
 const TAIL = String.raw`((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})`;
 const CODE = new RegExp(String.raw`BU1\.(${SID})\.(${NAME})\.([SKCR])${TAIL}`, "u");
@@ -24,7 +28,15 @@ function refuse(code, text) {
 const restart = (code, why) => refuse(code, `${why}; start a new session.`);
 
 const utf8 = (text) => new TextEncoder().encode(text);
-const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=+$/, "");
+// why chunks: spreading a long array as call arguments overflows the stack
+function toB64(bytes) {
+  const all = new Uint8Array(bytes);
+  let text = "";
+  for (let at = 0; at < all.length; at += 4096) {
+    text += String.fromCharCode(...all.subarray(at, at + 4096));
+  }
+  return btoa(text).replace(/=+$/, "");
+}
 const randomB64 = (size) => toB64(crypto.getRandomValues(new Uint8Array(size)));
 
 // why: one spelling per value, so a copied key cannot pass as new by changing its unused bits
@@ -55,7 +67,7 @@ const makeCode = (sid, name, kind, fields) =>
 // start of the match whose check is right, and a code damaged in copying has none
 async function codeIn(text) {
   const [, sid, name, kind, rest, check] = CODE.exec(text);
-  if (HIDDEN.test(name)) return null;
+  if (unshown(name)) return null;
   const parts = [...rest.split(".").slice(1), check];
   for (let n = parts.length - 1; n >= 0; n--) {
     const code = await makeCode(sid, name, kind, parts.slice(0, n));
@@ -65,21 +77,40 @@ async function codeIn(text) {
 }
 
 const codePoint = (c) => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`;
-// why: the note shows each hidden character as its code point, so it never prints a name that
-// looks like a member's, or a blank one
-const leftOutNote = (name) => (HIDDEN.test(name)
-  ? `Left out a code from ${name.replace(ALL_HIDDEN, codePoint)}: its name has hidden characters.`
-  : `A code from ${name} is damaged or cut; ask them to post it again.`);
+const SHOWN_AS_POINTS = new RegExp(`${HIDDEN.source}|\\p{M}`, "gu");
+// why: the note shows each hidden character and mark as its code point, so it never prints a
+// name that looks like a member's, or a blank one
+function leftOutNote(name) {
+  const points = name.replace(SHOWN_AS_POINTS, codePoint);
+  if (HIDDEN.test(name)) return `Left out a code from ${points}: its name has hidden characters.`;
+  if (!FIRST.test(name)) {
+    return `Left out a code from ${points}: its name does not start with a letter or a digit.`;
+  }
+  return `A code from ${name} is damaged or cut; ask them to post it again.`;
+}
+
+// why: reading each code-shaped match costs a hash or more, so a paste of very many is refused
+// before any is read; a real chat of one group holds far fewer
+const CODES_MAX = 5000;
+function codeShaped(chat) {
+  const found = new Set();
+  const many = "This chat holds more than 5,000 codes; paste only the part with this session.";
+  for (const [text] of chat.normalize("NFC").matchAll(new RegExp(CODE, "gu"))) {
+    found.add(text);
+    if (found.size > CODES_MAX) refuse("too-many", many);
+  }
+  return [...found];
+}
 
 async function readChat(chat) {
-  const found = [...new Set(chat.normalize("NFC").match(new RegExp(CODE, "gu")))];
+  const found = codeShaped(chat);
   const read = await Promise.all(found.map(codeIn));
   // keyed by the code itself, so a code with a word after it and the same code quoted
   // without it count once
   const codes = new Map(read.filter(Boolean).map((code) => [code.text, code]));
   const unread = found.filter((_, i) => !read[i]).map((text) => CODE.exec(text));
   const notes = unread.map(([, , name]) => leftOutNote(name));
-  const damaged = unread.filter(([, , name]) => !HIDDEN.test(name))
+  const damaged = unread.filter(([, , name]) => !unshown(name))
     .map(([, sid, name, kind]) => ({ sid, name, kind }));
   return { codes: [...codes.values()], notes, damaged };
 }
@@ -127,6 +158,7 @@ async function pairKey(jwk, mine, other) {
 
 const slot = (s, field) => `bu:${s.sid}:${s.name}:${field}`;
 const forget = (s, ...fields) => fields.forEach((field) => s.store.del(slot(s, field)));
+const hasSlot = (s, field) => s.store.get(slot(s, field)) !== null;
 
 // why: chat and store text can be anything; what is not JSON comes back undefined, for the
 // caller to refuse in its own words
@@ -138,13 +170,15 @@ function jsonOf(text) {
   }
 }
 
+const DAMAGED = "The saved data for this session is damaged; press Forget everything.";
+
 // why: the store lives outside this file and can be changed by hand, so a saved value is checked
 // as it is read: a damaged one is one plain refusal, not an error deep in a later step
 function saved(s, field, valid) {
   const text = s.store.get(slot(s, field));
   const value = jsonOf(text);
   if (text === null || valid(value)) return value;
-  refuse("damaged", "The saved data for this session is damaged; press Forget everything.");
+  refuse("damaged", DAMAGED);
 }
 
 // why: two tabs sharing one store can both find a field empty and fill it; it is read again
@@ -156,21 +190,54 @@ function keep(s, field, value, valid) {
 
 const isKeys = (v) => typeof v?.jwk?.d === "string" && goodKey(v.pub, v.rand);
 const isCodes = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string");
+// why 9: the X25519 base point, so the secret shared with it is the key's own public key
+const BASE_POINT = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 9 : 0));
+
+// why: a saved value can be changed by hand into one of the right shape; a key that does not
+// import, or is not the private half of the saved public key, would fail deep in a later step
+async function keyHolds({ jwk, pub }) {
+  const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
+  const base = await crypto.subtle.importKey("raw", BASE_POINT, X25519, true, []);
+  return toB64(await crypto.subtle.deriveBits({ ...X25519, public: base }, own, 256)) === pub;
+}
+
+async function savedKeys(s) {
+  const keys = saved(s, "key", isKeys);
+  const holds = keys && await keyHolds(keys).catch(() => false);
+  return keys === null || holds ? keys : refuse("damaged", DAMAGED);
+}
+
+// why: the saved C and R are posted as they are, so they must read back as my own codes
+const ownCode = async (s, text, kind) => {
+  const read = CODE.test(text) ? await codeIn(text) : null;
+  return read?.text === text && read.sid === s.sid && read.name === s.name && read.kind === kind;
+};
+
+async function savedCodes(s) {
+  const codes = saved(s, "r", isCodes);
+  const ours = codes && await ownCode(s, codes[0], "C") && await ownCode(s, codes[1], "R");
+  return codes === null || ours ? codes : refuse("damaged", DAMAGED);
+}
 
 function nameOf(raw) {
   const name = typeof raw === "string" ? raw.normalize("NFC") : "";
-  const text = "A name is 1 to 20 letters, digits or dashes, with no spaces or hidden characters.";
+  const text = "A name is 1 to 20 letters, digits or dashes, starting with a letter or a digit, " +
+    "with no spaces or hidden characters.";
   return TYPED.test(name) ? name : refuse("bad-name", text);
 }
 
 const labelsOf = (b64) => jsonOf(new TextDecoder().decode(fromB64(b64) ?? utf8("null")));
 // why: counts are read by their label, so labels must differ in what people see; hidden
-// characters, spaces at the ends and the Unicode spelling (NFC or not) are no difference
-const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").trim();
+// characters, spaces at the ends, the width of a gap and the Unicode spelling (NFC or not) are
+// no difference
+const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").replace(/\s+/gu, " ")
+  .trim();
 // why: a bidirectional control turns text around on screen ("\u202Eon" shows as "no"), so two
 // labels that differ could still look alike
 const BIDI = /\p{Bidi_Control}/u;
-const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" && !BIDI.test(label);
+const OPTION_MAX = 100;
+const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" &&
+  !BIDI.test(label) && [...label].length <= OPTION_MAX;
 const isLabels = (labels) => Array.isArray(labels) && labels.length >= 2 && labels.length <= 20 &&
   labels.every(isLabel) && new Set(labels.map(shownAs)).size === labels.length;
 
@@ -181,9 +248,28 @@ function jobOf([kind, ...rest]) {
   return isLabels(labels) ? { kind, labels } : null;
 }
 
+const rangeProblem = (range) => (range.every((x) => WHOLE.test(x))
+  ? "The minimum is bigger than the maximum; swap them."
+  : "The minimum and the maximum are whole numbers from 0, in digits, with no leading zeros.");
+
+// why: a typed start names what to change; a start read from the chat names its poster instead
+function startProblem([kind, ...rest]) {
+  if (!["T", "P", "B"].includes(kind)) return "Choose a job: Total, Poll or Spread over bands.";
+  if (kind === "T") return rangeProblem(rest);
+  const labels = labelsOf(rest[0]);
+  const long = (label) => typeof label === "string" && [...label].length > OPTION_MAX;
+  const count = Array.isArray(labels) && labels.length >= 2 && labels.length <= 20;
+  const tooLong = `An option is at most ${OPTION_MAX} characters; shorten the long one.`;
+  if (!count) return "Give 2 to 20 options, one per line.";
+  if (labels.some(long)) return tooLong;
+  return "Each option needs text that shows, with no characters that turn text around, " +
+    "and no two may look alike.";
+}
+
 // why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below
 // 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools
-const checkTop = (job, n) => BigInt(n) * (job.max ?? 0n) < 2n ** 63n ||
+const fitsTop = (job, n) => BigInt(n) * (job.max ?? 0n) < 2n ** 63n;
+const checkTop = (job, n) => fitsTop(job, n) ||
   refuse("too-big", `The top of the range is too big for ${n} people; use a smaller one.`);
 
 async function makeStart(word, name, job, options) {
@@ -191,8 +277,11 @@ async function makeStart(word, name, job, options) {
   const fields = job === "T" ? [job, `${options?.min}`, `${options?.max}`] : [job, labels];
   const words = "A session word is 1 to 20 small letters, digits or dashes.";
   if (typeof word !== "string" || !/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
+  const checked = jobOf(fields) ?? refuse("bad-start", startProblem(fields));
+  const big = "The top of the range is too big: added up for a group, the total would not fit; " +
+    "use a smaller one.";
   // why 3: the smallest group, so a range too big for 3 people is too big for any group
-  checkTop(jobOf(fields) ?? refuse("bad-start", "Check the job, the options and the range."), 3);
+  if (!fitsTop(checked, 3)) refuse("too-big", big);
   const sid = `${word}-${randomB64(12).replace(/[+/]/g, "").slice(0, 4)}`;
   return { next: await makeCode(sid, nameOf(name), "S", fields) };
 }
@@ -200,10 +289,11 @@ async function makeStart(word, name, job, options) {
 // why: "the last start code" alone would let a second session, or a prank start code, strand
 // anyone still finishing the first; so the newest session I hold a key or an R for comes first,
 // until I leave it. The R is deleted when its result is shown, so everyone sees the result
-// before a newer S counts
+// before a newer S counts. Only the key and the R count, as only they are deleted by leaving
 function currentSid(codes, name, store) {
   const sids = codes.filter((c) => c.kind === "S").map((c) => c.sid);
-  const midway = (sid) => store.keys().some((k) => k.startsWith(slot({ sid, name }, "")));
+  const held = (sid, field) => store.get(slot({ sid, name }, field)) !== null;
+  const midway = (sid) => held(sid, "key") || held(sid, "r");
   return sids.findLast(midway) ?? sids.at(-1) ??
     refuse("no-start", "There is no start code in the chat; start a session or paste the chat.");
 }
@@ -218,13 +308,27 @@ function leave(codes, name, store) {
 
 // why: a code of this session that fails its check would be read as missing, and a later step
 // would blame the wrong person or the browser; posted again intact, it counts and this stops.
-// A name with no intact K, C or R never joined, so its damaged code cannot block the session;
-// on the poster's own page it is a note, so the page can give them the code to post again
-function checkDamaged(s, own, damaged) {
-  const intact = new Set(own.map((c) => c.kind + c.name));
-  const joined = new Set(own.filter((c) => c.kind !== "S").map((c) => c.name));
-  const blocks = (d) => d.sid === s.sid && d.name !== s.name && joined.has(d.name);
-  const edited = damaged.find((d) => blocks(d) && !intact.has(d.kind + d.name));
+// That happens only past the step that collects its kind: a K once there is a C, a C once there
+// is an R, an R once all have committed. Before that, or for an S, or from a name with no intact
+// K, C or R, it is a junk line anyone can post, so a note
+function blocking(s, { sid, name, kind }) {
+  const has = (list) => Boolean(named(list, name));
+  const lists = { K: s.keys, C: s.commits, R: s.reveals };
+  const past = { K: s.commits.length > 0, C: s.reveals.length > 0,
+    R: !missing(s.commits, s.members).length };
+  const joined = has(s.keys) || has(s.commits) || has(s.reveals);
+  return sid === s.sid && kind in lists && past[kind] && joined && !has(lists[kind]);
+}
+
+// why: on the poster's own page a damaged code is a note when the page can give it again
+const givesBack = (s, kind) => hasSlot(s, kind === "K" ? "key" : "r");
+
+function checkDamaged(s, damaged) {
+  const mineBack = (d) => d.name === s.name && givesBack(s, d.kind);
+  const edited = damaged.find((d) => blocking(s, d) && !mineBack(d));
+  const own = "Your own code in this session is damaged or was changed in the chat; " +
+    "post it again from your sent messages.";
+  if (edited?.name === s.name) refuse("edited", own);
   const text = "in this session is damaged or was changed; ask them to post it again.";
   if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
 }
@@ -242,12 +346,12 @@ async function readSession({ codes, damaged }, name, store) {
   const own = codes.filter((c) => c.sid === s.sid);
   const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
   if (two) restart("twice", `${two.name} posted two ${KINDS[two.kind]} codes`);
-  checkDamaged(s, own, damaged);
   const all = (kind) => own.filter((c) => c.kind === kind);
   Object.assign(s, { start: all("S")[0], keys: all("K"), commits: all("C"), reveals: all("R") });
   s.job = jobOf(s.start.fields) ?? restart("bad-start", `${s.start.name}'s start code is invalid`);
   s.members = checkKeys(s.keys.slice(0, s.commits[0]?.fields[0] ?? s.keys.length));
   s.hash = await listHash(s.members);
+  checkDamaged(s, damaged);
   const another = (c) => c.fields[0] !== `${s.members.length}` || c.fields[1] !== s.hash;
   const other = s.commits.find(another);
   if (other) restart("member-list", notTheList(other.name));
@@ -268,6 +372,13 @@ function notesOf(s, { codes, notes }) {
 const LEFT_NOTE = "You left this session. When someone posts a new start code, " +
   "paste the chat and press Next.";
 
+// why: the result deletes my key and R, so this mark is what tells an older copy of a finished
+// session's chat from a new session; it does not keep the session current (see currentSid)
+function finish(s) {
+  forget(s, "r", "key");
+  s.store.set(slot(s, "done"), "1");
+}
+
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
 
 async function walk(chatText, me, store) {
@@ -282,7 +393,7 @@ async function walk(chatText, me, store) {
   const done = n === 3 && !unrevealed.length;
   const next = await nextCode(s, me, done);
   const result = done ? await resultOf(s) : null;
-  if (result) forget(s, "r");
+  if (result) finish(s);
   const step = { n, of: 3, waitingFor: n < 3 ? uncommitted : unrevealed };
   const members = s.members.map((m) => m.name);
   return { next, result, step, members, notes: notesOf(s, chat), job: s.job };
@@ -337,17 +448,31 @@ async function commit(s, me, keys) {
   return kept;
 }
 
-// why the other commit: an R for another C (a tab whose late write won) would be called a
-// changed answer
+// why: my saved R, or my mark of a finished session, was made when my K was in the chat, so a
+// chat without my K is an older copy; a key made for it would never be posted, or would be a
+// second K, and stall the session or turn its result into a refusal
+async function freshKeys(s) {
+  const older = "This chat is older than your own codes; paste the whole chat, up to now.";
+  if (hasSlot(s, "r") || hasSlot(s, "done")) refuse("old-chat", older);
+  return keep(s, "key", await newKeys(), isKeys);
+}
+
+// why done first: a finished session needs nothing more from me, and a key left over from an
+// older chat must not be taken for mine. why the other commit: an R for another C (a tab whose
+// late write won) would be called a changed answer
 async function nextCode(s, me, done) {
   const mine = (list) => named(list, s.name);
   const late = "The member list of this session is fixed; join the next session.";
   if (s.commits.length && !mine(s.members)) refuse("too-late", late);
-  const keys = saved(s, "key", isKeys);
-  if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? keep(s, "key", await newKeys(), isKeys));
+  if (done) return null;
+  const keys = await savedKeys(s);
+  if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? await freshKeys(s));
   if (keys) return me.ready ? commit(s, me, keys) : null;
-  const [c, r] = saved(s, "r", isCodes) ?? [];
-  if (!c) return done ? null : restart("lost", "Your key and answer are not in this browser");
+  const [c, r] = (await savedCodes(s)) ?? [];
+  const lost = "Your key and answer are not in this browser";
+  // why: with my R in the chat, or this session finished here, I have done my part; the step
+  // says who the session waits for
+  if (!c) return mine(s.reveals) || hasSlot(s, "done") ? null : restart("lost", lost);
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
   const other = "Your commit in this browser is not the one in the chat";
