@@ -200,10 +200,11 @@ async function makeStart(word, name, job, options) {
 // why: "the last start code" alone would let a second session, or a prank start code, strand
 // anyone still finishing the first; so the newest session I hold a key or an R for comes first,
 // until I leave it. The R is deleted when its result is shown, so everyone sees the result
-// before a newer S counts
+// before a newer S counts. Only the key and the R count, as only they are deleted by leaving
 function currentSid(codes, name, store) {
   const sids = codes.filter((c) => c.kind === "S").map((c) => c.sid);
-  const midway = (sid) => store.keys().some((k) => k.startsWith(slot({ sid, name }, "")));
+  const held = (sid, field) => store.get(slot({ sid, name }, field)) !== null;
+  const midway = (sid) => held(sid, "key") || held(sid, "r");
   return sids.findLast(midway) ?? sids.at(-1) ??
     refuse("no-start", "There is no start code in the chat; start a session or paste the chat.");
 }
