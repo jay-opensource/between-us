@@ -101,3 +101,27 @@ test("a damaged S or C is a note at every step, for every member", async () => {
     }
   }
 });
+
+test("my own R damaged after the result: my page says to post it again myself", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  await playOut(group);
+  await damage(group, "dee", "R");
+  const outs = await everyone(group);
+  const text = "Your own code in this session is damaged or was changed in the chat; " +
+    "post it again from your sent messages.";
+  assert.deepEqual(outs[3].refusal, { code: "edited", text });
+  for (const out of outs.slice(0, 3)) assert.match(out.refusal?.text, /A code from dee /);
+});
+
+test("my own K damaged after my commit: my page says to post it again myself", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  for (let i = 0; i < 2; i++) for (const p of group.people) await turn(group, p);
+  const intact = await damage(group, "dee", "K");
+  const outs = await everyone(group);
+  assert.equal(outs[3].refusal?.code, "edited");
+  assert.match(outs[3].refusal.text, /^Your own code /);
+  post(group, "dee", intact);
+  assert.deepEqual(await totals(group), ["100", "100", "100", "100"]);
+});

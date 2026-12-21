@@ -229,9 +229,15 @@ function blocking(s, { sid, name, kind }) {
   return kind === "R" && has(s.members) && !missing(s.commits, s.members).length && !has(s.reveals);
 }
 
-// why: on the poster's own page it is a note, so the page can give them the code to post again
+// why: on the poster's own page a damaged code is a note when the page can give it again
+const givesBack = (s, kind) => s.store.get(slot(s, kind === "K" ? "key" : "r")) !== null;
+
 function checkDamaged(s, damaged) {
-  const edited = damaged.find((d) => d.name !== s.name && blocking(s, d));
+  const mineBack = (d) => d.name === s.name && givesBack(s, d.kind);
+  const edited = damaged.find((d) => blocking(s, d) && !mineBack(d));
+  const own = "Your own code in this session is damaged or was changed in the chat; " +
+    "post it again from your sent messages.";
+  if (edited?.name === s.name) refuse("edited", own);
   const text = "in this session is damaged or was changed; ask them to post it again.";
   if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
 }
