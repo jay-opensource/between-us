@@ -37,7 +37,8 @@ function demoStore() {
   };
 }
 
-const partOf = (tag, className) => Object.assign(document.createElement(tag), { className });
+const partOf = (tag, className, text = "") =>
+  Object.assign(document.createElement(tag), { className, textContent: text });
 
 function personPanel(name) {
   const person = { name, store: demoStore(), out: null, panel: partOf("article", "panel"),
@@ -52,9 +53,8 @@ function personPanel(name) {
 function resultParts(result) {
   const lines = document.createElement("ul");
   lines.append(...resultLines(result).map((line) => textElement("li", line)));
-  const print = partOf("p", "mono");
-  print.textContent = `Fingerprint: ${result.fingerprint}`;
-  return [Object.assign(textElement("p", "Result:"), { className: "word" }), lines, print];
+  const print = partOf("p", "mono", `Fingerprint: ${result.fingerprint}`);
+  return [partOf("p", "word", "Result:"), lines, print];
 }
 
 function showPerson(person, out) {
@@ -143,7 +143,7 @@ function jobBlock(record, lines, className) {
   block.dataset.job = record.job.kind;
   const list = partOf("ul", className);
   list.append(...lines);
-  block.append(Object.assign(textElement("p", record.job.title), { className: "word" }), list);
+  block.append(partOf("p", "word", record.job.title), list);
   return block;
 }
 
