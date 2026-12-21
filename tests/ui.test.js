@@ -133,7 +133,7 @@ test("four people sharing one localStorage finish a total through the wrapper", 
 
 test("forgetting deletes every bu: key and nothing else", () => {
   const ours = ["bu:a-1:ana:key", "bu:a-1:ben:r", "bu:", "bu:x:y:key", "bu:z"];
-  const others = ["theme", "BU:caps", "xbu:a", "lang"];
+  const others = ["theme", "BU:caps", "xbu:a", "lang", "bux", "budget", "bu"];
   const storage = fakeStorage([...ours, ...others].sort().map((key) => [key, "v"]));
   assert.equal(ui.forgetAll(storage), ours.length);
   assert.deepEqual([...storage.map.keys()].sort(), others.sort());
@@ -188,12 +188,14 @@ test("an option label and a refusal holding HTML go into the page as text", () =
   }
 });
 
-test("ui.js has no way to put HTML into the page", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "ui.js"), "utf8");
+test("ui.js and demo.js have no way to put HTML into the page", () => {
   const sinks = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|srcdoc|eval\(/;
-  assert.doesNotMatch(source, /setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment/);
-  assert.doesNotMatch(source, sinks);
-  assert.doesNotMatch(source, /new Function|\balert\(|confirm\(|prompt\(/);
+  for (const file of ["ui.js", "demo.js"]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    assert.doesNotMatch(source, /setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment/, file);
+    assert.doesNotMatch(source, sinks, file);
+    assert.doesNotMatch(source, /new Function|\balert\(|confirm\(|prompt\(/, file);
+  }
 });
 
 const SHOWN = { chat: "c1", name: "ana" };
@@ -302,6 +304,15 @@ test("the page sends ready only for the chat and name whose list it showed", asy
   await page.press("next");
   assert.equal(page.calls[3].me.ready, false, "the chat changed without an input event");
   assert.equal(page.byId("ready").checked, false, "a tick that did not count is cleared");
+});
+
+test("a refused Next does not count as showing the member list", async () => {
+  const page = await loadPage(() => ({ refusal: { code: "no-start", text: "no" }, notes: [] }));
+  page.type("chat", "c1");
+  page.type("name", "ana");
+  await page.press("next");
+  assert.equal(page.byId("ready").disabled, true);
+  assert.match(page.byId("tick-hint").textContent, /^Press Next to see the member list/);
 });
 
 test("pasting a new chat or typing another name unticks and disables the tick", async () => {
