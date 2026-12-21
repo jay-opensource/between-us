@@ -165,10 +165,10 @@ async function listHash(members) {
 // why: the names, keys and random values go into the hash with the shared secret, so a key
 // copied or posted under another name gives another pair key and so other masks
 async function pairKey(jwk, mine, other) {
-  const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
+  const privateKey = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
   const theirs = await crypto.subtle.importKey("raw", fromB64(other.pub), X25519, true, []);
   // why: a small-order key gives an all-zero secret, which Web Crypto refuses (OperationError)
-  const bits = await crypto.subtle.deriveBits({ ...X25519, public: theirs }, own, 256)
+  const bits = await crypto.subtle.deriveBits({ ...X25519, public: theirs }, privateKey, 256)
     .catch(() => restart("no-secret", `The key from ${other.name} cannot be used`));
   const seed = await hashOf([toB64(bits), ...memberFields([mine, other])]);
   return crypto.subtle.importKey("raw", seed, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -218,9 +218,9 @@ const BASE_POINT = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 9 : 0));
 // why: a saved value can be changed by hand into one of the right shape; a key that does not
 // import, or is not the private half of the saved public key, would fail deep in a later step
 async function keyHolds({ jwk, pub }) {
-  const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
+  const privateKey = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
   const base = await crypto.subtle.importKey("raw", BASE_POINT, X25519, true, []);
-  const shared = await crypto.subtle.deriveBits({ ...X25519, public: base }, own, 256);
+  const shared = await crypto.subtle.deriveBits({ ...X25519, public: base }, privateKey, 256);
   return toB64(shared) === pub;
 }
 
@@ -403,8 +403,8 @@ function checkNoRepeats(codes) {
 }
 
 function checkCommitLists(session) {
-  const size = `${session.members.length}`;
-  const otherList = (code) => code.fields[0] !== size || code.fields[1] !== session.hash;
+  const people = `${session.members.length}`;
+  const otherList = (code) => code.fields[0] !== people || code.fields[1] !== session.hash;
   const other = session.commits.find(otherList);
   if (other) restart("member-list", notTheList(other.name));
 }
@@ -414,9 +414,9 @@ function checkCommitLists(session) {
 // member list is fixed before anyone reveals and a key posted later changes nothing
 async function readSession({ codes, damaged }, name, store) {
   const sid = currentSid(codes, name, store);
-  const own = codes.filter((code) => code.sid === sid);
-  checkNoRepeats(own);
-  const ofKind = (kind) => own.filter((code) => code.kind === kind);
+  const sessionCodes = codes.filter((code) => code.sid === sid);
+  checkNoRepeats(sessionCodes);
+  const ofKind = (kind) => sessionCodes.filter((code) => code.kind === kind);
   const session = { sid, name, store, damaged, start: ofKind("S")[0], keys: ofKind("K"),
     commits: ofKind("C"), reveals: ofKind("R") };
   const badStart = `${session.start.name}'s start code is invalid`;
@@ -535,15 +535,15 @@ async function commit(session, me, keys) {
   const posted = named(session.members, session.name);
   const otherKey = "Your key in this browser is not the one posted in the chat";
   if (keys.pub !== posted.pub || keys.rand !== posted.rand) restart("other-key", otherKey);
-  const count = session.members.length;
-  const sizeText = `A session needs 3 to 20 people; this one has ${count}.`;
-  if (count < 3 || count > 20) refuse("group-size", sizeText);
-  checkTop(session.job, count);
+  const people = session.members.length;
+  const sizeText = `A session needs 3 to 20 people; this one has ${people}.`;
+  if (people < 3 || people > 20) refuse("group-size", sizeText);
+  checkTop(session.job, people);
   const answer = vectorOf(session.job, me.answer);
   const masked = await maskAnswer(session, keys, answer);
   const revealFields = [masked.join("-"), randomB64(16)];
   const commitHash = await commitOf({ ...session, fields: revealFields });
-  const commitFields = [`${count}`, session.hash, commitHash];
+  const commitFields = [`${people}`, session.hash, commitHash];
   const commitCode = await makeCode(session.sid, session.name, "C", commitFields);
   const revealCode = await makeCode(session.sid, session.name, "R", revealFields);
   const [kept] = keep(session, "r", [commitCode, revealCode], isCodes);
@@ -558,23 +558,24 @@ const OLDER_CHAT = "This chat is older than your own codes; paste the whole chat
 // second K, and stall the session or turn its result into a refusal
 async function freshKeys(session) {
   const posted = hasSlot(session, "r") || hasSlot(session, "done");
-  const own = (code) => code.sid === session.sid && code.name === session.name;
-  const ownKDamaged = session.damaged.some((code) => own(code) && code.kind === "K");
+  const isMine = (code) => code.sid === session.sid && code.name === session.name;
+  const ownKDamaged = session.damaged.some((code) => isMine(code) && code.kind === "K");
   // why: my K is in the chat but damaged, so the chat is not older; I can post my K again
   if (posted && ownKDamaged) refuse("edited", OWN_EDITED);
   if (posted) refuse("old-chat", OLDER_CHAT);
   return keep(session, "key", await newKeys(), isKeys);
 }
 
+const mineIn = (list, session) => named(list, session.name);
+
 // why done first: a finished session needs nothing more from me, and a key left over from an
 // older chat must not be taken for mine
 async function nextCode(session, me, done) {
-  const mine = (list) => named(list, session.name);
   const late = "The member list of this session is fixed; join the next session.";
-  if (session.commits.length && !mine(session.members)) refuse("too-late", late);
+  if (session.commits.length && !mineIn(session.members, session)) refuse("too-late", late);
   if (done) return null;
   const keys = await savedKeys(session);
-  if (!mine(session.keys)) {
+  if (!mineIn(session.keys, session)) {
     return keyCode(session.sid, session.name, keys ?? await freshKeys(session));
   }
   if (keys) return me.ready ? commit(session, me, keys) : null;
@@ -584,18 +585,18 @@ async function nextCode(session, me, done) {
 // why the other commit: an R for another C (a tab whose late write won) would be called a
 // changed answer
 async function commitOrReveal(session) {
-  const mine = (list) => named(list, session.name);
   const [commitCode, revealCode] = (await savedCodes(session)) ?? [];
   const lost = "Your key and answer are not in this browser";
   // why: with my R in the chat I have done my part; the step says who the session waits for.
   // My mark of a finished session means my C and R were in the chat, so this is an older copy
-  if (!commitCode && mine(session.reveals)) return null;
+  if (!commitCode && mineIn(session.reveals, session)) return null;
   if (!commitCode && hasSlot(session, "done")) refuse("old-chat", OLDER_CHAT);
   if (!commitCode) restart("lost", lost);
-  if (!mine(session.commits)) return commitCode;
-  if (missing(session.commits, session.members).length || mine(session.reveals)) return null;
+  if (!mineIn(session.commits, session)) return commitCode;
+  const allCommitted = !missing(session.commits, session.members).length;
+  if (!allCommitted || mineIn(session.reveals, session)) return null;
   const otherCommit = "Your commit in this browser is not the one in the chat";
-  if (mine(session.commits).text !== commitCode) restart("other-commit", otherCommit);
+  if (mineIn(session.commits, session).text !== commitCode) restart("other-commit", otherCommit);
   return revealCode;
 }
 
@@ -620,8 +621,8 @@ async function resultOf(session) {
 
 // why members only: a code anyone else adds after one member's result must not change it
 async function fingerprintOf(session) {
-  const own = (codes) => session.members.map((member) => named(codes, member.name));
-  const memberCodes = [session.keys, session.commits, session.reveals].flatMap(own);
+  const memberCodesIn = (codes) => session.members.map((member) => named(codes, member.name));
+  const memberCodes = [session.keys, session.commits, session.reveals].flatMap(memberCodesIn);
   const texts = [session.start, ...memberCodes].map((code) => code.text);
   const hash = await sha256(texts.sort(compareNames).join("\n"));
   return toB64(hash).slice(0, 10);
