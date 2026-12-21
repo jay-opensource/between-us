@@ -1,7 +1,8 @@
 "use strict";
 // Each test is an attack by one member (usually dee) who holds the whole chat and her own
-// store, and posts codes she built by hand. Hashes and masks are recomputed here with
-// node:crypto from the formulas in the design, not with the code under test.
+// store, and posts codes she built by hand. Commits and masks are recomputed here from the
+// formulas in the design, with node:crypto and Web Crypto; the pair keys and list hashes they
+// start from come from core.js, whose tests in keys.test.js check them against node:crypto.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");

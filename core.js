@@ -483,7 +483,7 @@ async function walk(chatText, me, store) {
   return { next, result, step, members, notes: notesOf(session, chat), job: session.job };
 }
 
-// why any digits: the answer is never written into a code, so "05" can simply mean 5
+// why any digits: the answer is never written into a code, so "05" can mean 5
 function vectorOf(job, answer) {
   const value = /^\d+$/.test(answer) ? BigInt(answer) : -1n;
   const [low, high] = job.labels ? [0n, BigInt(job.labels.length - 1)] : [job.min, job.max];

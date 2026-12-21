@@ -1,7 +1,7 @@
 "use strict";
-// Checks the code rules for the counted files: lines of 100 characters or less, functions of
-// 20 lines or less, 4 parameters at most, nesting 3 deep at most. The checker is proved on
-// fixture strings first, then run on the real files.
+// Checks the code rules on every script in the root: lines of 100 characters or less, functions
+// of 20 lines or less, 4 parameters at most, nesting 3 deep at most, and no top-level name in two
+// scripts. The checker is proved on fixture strings first, then run on the real files.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

@@ -7,8 +7,8 @@ or  python tests/recompute_test.py
 The fixture is made by tests/make-fixture.test.js from real groups run through core.js. Here the
 chat is read with a pattern of its own, X25519 is written out from RFC 7748, and every key, hash,
 mask, commit, vector, total and fingerprint is rebuilt. recompute() raises Refused naming the
-check and the member when anything differs; the flip tests change one byte of the fixture and
-assert that it is refused.
+check and the member when anything differs; each OneValueChanged test changes one value of the
+fixture and asserts that it is refused.
 """
 import base64
 import copy
@@ -23,7 +23,7 @@ from pathlib import Path
 FIXTURE = Path(__file__).with_name("fixture.json")
 MOD64 = 1 << 64
 
-# ---- X25519, written out from RFC 7748 section 5 (https://www.rfc-editor.org/rfc/rfc7748) ----
+# X25519, written out from RFC 7748 section 5 (https://www.rfc-editor.org/rfc/rfc7748)
 P = 2**255 - 19
 A24 = 121665  # (486662 - 2) / 4, RFC 7748 section 5
 
@@ -74,7 +74,6 @@ def x25519(k_bytes, u_bytes):
     return (x2 * pow(z2, P - 2, P) % P).to_bytes(32, "little")
 
 
-# ---- helpers: base64 without padding, JSON of strings, hashes ----
 def b64(data):
     return base64.b64encode(data).decode().rstrip("=")
 
@@ -124,8 +123,8 @@ def require(ok, check, who, detail=""):
         raise Refused(check, who, detail)
 
 
-# ---- reading the chat with a pattern of its own ----
-SID = r"[a-z0-9-]{1,20}-[A-Za-z0-9]{4}"
+# the chat is read with a pattern of its own, not core.js's
+SID =r"[a-z0-9-]{1,20}-[A-Za-z0-9]{4}"
 CODE = re.compile(
     rf"BU1\.({SID})\.([^.\s:]{{1,20}})\.([SKCR])"
     r"((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})"
@@ -157,7 +156,6 @@ def one_each(codes, kind):
     return {c["name"]: c for c in found} if len(found) == len({c["name"] for c in found}) else None
 
 
-# ---- the recompute ----
 def check_job(session, start):
     job, fields = session["job"], start["fields"]
     if job["kind"] == "T":
@@ -277,7 +275,6 @@ def load():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
-# ---- tests ----
 def h(text):
     return bytes.fromhex(text)
 
@@ -346,7 +343,7 @@ def is_code(kind, name):
     return lambda c: c["kind"] == kind and c["name"] == name
 
 
-class OneByteChanged(unittest.TestCase):
+class OneValueChanged(unittest.TestCase):
     """Each case changes one thing in a fixture that passes, and recompute must refuse it."""
 
     def setUp(self):
