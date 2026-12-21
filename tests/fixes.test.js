@@ -289,3 +289,41 @@ test("a chat of 5,000 distinct code-shaped lines is read; 5,001 is refused at on
     assert.equal((await advance(line(1).repeat(9000), { name: "ana" }, memoryStore()))
       .refusal?.code, "no-start");
   });
+
+test("a typed start that is wrong says which part: the job, the options or the range",
+  async () => {
+    const cases = [
+      ["X", { labels: ["a", "b"] }, "Choose a job: Total, Poll or Spread over bands."],
+      [["P"], { labels: ["a", "b"] }, "Choose a job: Total, Poll or Spread over bands."],
+      ["T", { min: 9000, max: 100 }, "The minimum is bigger than the maximum; swap them."],
+      ["T", { min: -1, max: 9 }, "The minimum and the maximum are whole numbers from 0, in " +
+        "digits, with no leading zeros."],
+      ["T", { min: "01", max: 9 }, "The minimum and the maximum are whole numbers from 0, in " +
+        "digits, with no leading zeros."],
+      ["T", null, "The minimum and the maximum are whole numbers from 0, in digits, with no " +
+        "leading zeros."],
+      ["P", { labels: ["only"] }, "Give 2 to 20 options, one per line."],
+      ["B", { labels: Array.from({ length: 21 }, (_, i) => `${i}`) },
+        "Give 2 to 20 options, one per line."],
+      ["P", null, "Give 2 to 20 options, one per line."],
+      ["P", { labels: ["yes", "yes "] }, "Each option needs text that shows, with no " +
+        "characters that turn text around, and no two may look alike."],
+      ["P", { labels: ["no", "\u202Eon"] }, "Each option needs text that shows, with no " +
+        "characters that turn text around, and no two may look alike."],
+    ];
+    for (const [job, options, text] of cases) {
+      const out = await startCode("w", "ana", job, options);
+      assert.deepEqual(out.refusal, { code: "bad-start", text }, `${job} ${text}`);
+    }
+  });
+
+test("a typed range too big for any group says so without a group size", async () => {
+  const text = "The top of the range is too big: added up for a group, the total would not fit; " +
+    "use a smaller one.";
+  for (const max of ["10000000000000000000000", 3074457345618258603n]) {
+    const out = await startCode("w", "ana", "T", { min: 0, max });
+    assert.deepEqual(out.refusal, { code: "too-big", text }, `${max}`);
+  }
+  assert.equal((await startCode("w", "ana", "T", { min: 0, max: 3074457345618258602n }))
+    .refusal, null);
+});

@@ -245,18 +245,28 @@ function jobOf([kind, ...rest]) {
   return isLabels(labels) ? { kind, labels } : null;
 }
 
+const rangeProblem = (range) => (range.every((x) => WHOLE.test(x))
+  ? "The minimum is bigger than the maximum; swap them."
+  : "The minimum and the maximum are whole numbers from 0, in digits, with no leading zeros.");
+
 // why: a typed start names what to change; a start read from the chat names its poster instead
 function startProblem([kind, ...rest]) {
-  const labels = kind === "T" ? null : labelsOf(rest[0]);
+  if (!["T", "P", "B"].includes(kind)) return "Choose a job: Total, Poll or Spread over bands.";
+  if (kind === "T") return rangeProblem(rest);
+  const labels = labelsOf(rest[0]);
   const long = (label) => typeof label === "string" && [...label].length > OPTION_MAX;
+  const count = Array.isArray(labels) && labels.length >= 2 && labels.length <= 20;
   const tooLong = `An option is at most ${OPTION_MAX} characters; shorten the long one.`;
-  return Array.isArray(labels) && labels.some(long) ? tooLong :
-    "Check the job, the options and the range.";
+  if (!count) return "Give 2 to 20 options, one per line.";
+  if (labels.some(long)) return tooLong;
+  return "Each option needs text that shows, with no characters that turn text around, " +
+    "and no two may look alike.";
 }
 
 // why 2^63: every value is a number mod 2^64, so a total is exact only while it stays below
 // 2^64; stopping at 2^63 also keeps every total a signed 64-bit number for other tools
-const checkTop = (job, n) => BigInt(n) * (job.max ?? 0n) < 2n ** 63n ||
+const fitsTop = (job, n) => BigInt(n) * (job.max ?? 0n) < 2n ** 63n;
+const checkTop = (job, n) => fitsTop(job, n) ||
   refuse("too-big", `The top of the range is too big for ${n} people; use a smaller one.`);
 
 async function makeStart(word, name, job, options) {
@@ -264,8 +274,11 @@ async function makeStart(word, name, job, options) {
   const fields = job === "T" ? [job, `${options?.min}`, `${options?.max}`] : [job, labels];
   const words = "A session word is 1 to 20 small letters, digits or dashes.";
   if (typeof word !== "string" || !/^[a-z0-9-]{1,20}$/.test(word)) refuse("bad-word", words);
+  const checked = jobOf(fields) ?? refuse("bad-start", startProblem(fields));
+  const big = "The top of the range is too big: added up for a group, the total would not fit; " +
+    "use a smaller one.";
   // why 3: the smallest group, so a range too big for 3 people is too big for any group
-  checkTop(jobOf(fields) ?? refuse("bad-start", startProblem(fields)), 3);
+  if (!fitsTop(checked, 3)) refuse("too-big", big);
   const sid = `${word}-${randomB64(12).replace(/[+/]/g, "").slice(0, 4)}`;
   return { next: await makeCode(sid, nameOf(name), "S", fields) };
 }
