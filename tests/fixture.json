@@ -1,0 +1,136 @@
+{
+  "note": "These private keys were made for this test only. They protect nothing.",
+  "sessions": [
+    {
+      "sid": "total-FSk8",
+      "chat": "[20/12/2026, 14:00:00] Åsa: BU1.total-FSk8.Åsa.S.T.0.1000000.mfdOD+\n[20/12/2026, 14:00:01] Åsa: BU1.total-FSk8.Åsa.K.QaYSuQHdwSnf5qH7S8CwlRkek1OB3hNfsXiyDEhEkFY.aMnyNwsxt5L0ZPNP/NBs2w.MuLXGm\n[20/12/2026, 14:00:02] ana: BU1.total-FSk8.ana.K.CgJ5gw0jjOPGwLrDuEpvHDrY6hyo5uwiHWJocGR2bn0.uWp1ex7C8NTuYvERArUouA.b0QbNI\n[20/12/2026, 14:00:03] Ben: BU1.total-FSk8.Ben.K.N1dHAYi8x0nLoiEdTYPpXBWUcK5YghEV8IqdQ6aUJwU.r/IcT3KO6Qvlgi6QwyouMA.DwVgLj\n[20/12/2026, 14:00:04] Zoë: BU1.total-FSk8.Zoë.K.BG1r2X3LCuP6qF88SlkpU1PxWF3qSkdIuwXjqWVUWkc.T0688Ta+SptD3T9tBH/YeA.5F23k2\n[20/12/2026, 14:00:05] émile: BU1.total-FSk8.émile.K.6kFNqvlnno04B0/TS7Zqhbp5+ChN7goIW9+XHVsqDUU.NV03RbbnQaKP0z9R63UDmw.AcOYkF\n[20/12/2026, 14:00:06] Åsa: BU1.total-FSk8.Åsa.C.5.pBpqSwZZ7QPdD/tatOCABg.p+Es9FyWK9aOPomqQtxhcg.o59XyN\n[20/12/2026, 14:00:07] ana: BU1.total-FSk8.ana.C.5.pBpqSwZZ7QPdD/tatOCABg.VTvjydifjePEYLBDGLoiuA.66n2Or\n[20/12/2026, 14:00:08] Ben: BU1.total-FSk8.Ben.C.5.pBpqSwZZ7QPdD/tatOCABg.GLYplBBMwlam21uegKzWKg.NTUeyl\n[20/12/2026, 14:00:09] Zoë: BU1.total-FSk8.Zoë.C.5.pBpqSwZZ7QPdD/tatOCABg.wgiFifMWIdUtfN3NxRpsIA.2+TFPw\n[20/12/2026, 14:00:10] émile: BU1.total-FSk8.émile.C.5.pBpqSwZZ7QPdD/tatOCABg.CETfSsweh7mZVv/OmNXMng.lnQT8n\n[20/12/2026, 14:00:11] Åsa: BU1.total-FSk8.Åsa.R.5261862792418031859.15YqDN1WKO4drKDWET37cw.4wQ7r3\n[20/12/2026, 14:00:12] ana: BU1.total-FSk8.ana.R.7271548193263225167.Qi8LZcUBFxfC6IZuXRpcow.RQ52X+\n[20/12/2026, 14:00:13] Ben: BU1.total-FSk8.Ben.R.6462220485413510126.CIkxMLc8FBEW9EhXyHVCOQ.AZaYPa\n[20/12/2026, 14:00:14] Zoë: BU1.total-FSk8.Zoë.R.12720775189433692476.9x9sHtyIlaPkJQ3KVIKgOA./2sDPk\n[20/12/2026, 14:00:15] émile: BU1.total-FSk8.émile.R.5177081486891893621.QudZDw3pioQBPX2vL1ezbA.+TlCJ1\n",
+      "job": {
+        "kind": "T",
+        "min": 0,
+        "max": 1000000
+      },
+      "members": [
+        {
+          "name": "Åsa",
+          "answer": "0",
+          "d": "mN3gjwuJD80yhdQuCJfosRCfvbboVp-a6fs9sd2y5k4"
+        },
+        {
+          "name": "ana",
+          "answer": "17",
+          "d": "6BxZQNK3c6-G_XTqs3b1a8URYTHP_KeSzFJMk-EkbHw"
+        },
+        {
+          "name": "Ben",
+          "answer": "250000",
+          "d": "CGu8xhi3WFyzOCZKO9Phr7ndkmPK3vpzI77EPjLTYE4"
+        },
+        {
+          "name": "Zoë",
+          "answer": "999999",
+          "d": "GHRYhYd12zKXdw2Hz-c9RD6-1EpSz6cgozgJJmHran0"
+        },
+        {
+          "name": "émile",
+          "answer": "1",
+          "d": "WLlrmHOWcpqi3AHxHjcmJsr8jrHzkpiTqRW3lncvj0M"
+        }
+      ],
+      "expected": {
+        "total": "1250017",
+        "fingerprint": "5cTHwpOMK2"
+      }
+    },
+    {
+      "sid": "poll-vrz1",
+      "chat": "[20/12/2026, 14:00:00] ana: BU1.poll-vrz1.ana.S.P.WyJUZWEiLCJDb2ZmZWUiLCJXYXRlciJd.D61toK\n[20/12/2026, 14:00:01] ana: BU1.poll-vrz1.ana.K.akTlzedgq18HRkiPaqyPgMt1LbWz6StrfRoBW11rEWM.AZP+OgFGQmHrubIUQo0OxA.eyTHOA\n[20/12/2026, 14:00:02] ａna: BU1.poll-vrz1.ａna.K.nMV1Qk0e+XVsOJqCALYItZL2o2ZMlCxlSQ+McVY3Y3Q.jdrNENJgZdVw5nUn0/idBQ.tbLL/q\n[20/12/2026, 14:00:03] 𐐀: BU1.poll-vrz1.𐐀.K.M7fFwA2/uHBYzdOOSkLJkHijYSCU4s/sdCdH23TcKSc.zNtYz7ZGuRGXMlgj/ryFZQ.9+r8N4\n[20/12/2026, 14:00:04] Cy: BU1.poll-vrz1.Cy.K.53RYEayG1Dyr4o0BICLcf5RosqATV8x5g+sAdkALmAE.w9izFMlhnyslL699aJo2hg.GtwReP\n[20/12/2026, 14:00:05] ana: BU1.poll-vrz1.ana.C.4.30Y+Wr66CyloxM3Y4Jq7xA.gsYUM0RW0iYjz0RUAmiV1Q.T0uHdH\n[20/12/2026, 14:00:06] ａna: BU1.poll-vrz1.ａna.C.4.30Y+Wr66CyloxM3Y4Jq7xA.MCve4Bo8rjc3Ytlk+aLoGw.cdrMkg\n[20/12/2026, 14:00:07] 𐐀: BU1.poll-vrz1.𐐀.C.4.30Y+Wr66CyloxM3Y4Jq7xA.MFgX8eFX91apSgsLCV95YQ.XAJx3R\n[20/12/2026, 14:00:08] Cy: BU1.poll-vrz1.Cy.C.4.30Y+Wr66CyloxM3Y4Jq7xA.zSWAT3OF4dWSZ4jeS/61lQ.CJp7tc\n[20/12/2026, 14:00:09] ana: BU1.poll-vrz1.ana.R.13666888827193587045-11493982673624030569-723131385292112866.SVuUwYYlhhso8mMwzwnoCg.V/vJoc\n[20/12/2026, 14:00:10] ａna: BU1.poll-vrz1.ａna.R.4909590816819102892-1055308020798060659-16660698777050348064.y3dFwZPGUFyQGxUeWZhzIw.B0TUGw\n[20/12/2026, 14:00:11] 𐐀: BU1.poll-vrz1.𐐀.R.13423187532205502317-10333866425421337883-8360382945100161437.jlFyxBPp4Dn7D3XYWaqF/w.3lALh/\n[20/12/2026, 14:00:12] Cy: BU1.poll-vrz1.Cy.R.4893820971200910979-14010331027575674121-11149275039976480868.s44tG+AIsyEJs/Q2v6PX6w.V4AS3+\n",
+      "job": {
+        "kind": "P",
+        "labels": [
+          "Tea",
+          "Coffee",
+          "Water"
+        ]
+      },
+      "members": [
+        {
+          "name": "ana",
+          "answer": "0",
+          "d": "EDn6rF-yZpkk-8a7Lz9ABRvrMhUwIfuKXwj2ezD6gks"
+        },
+        {
+          "name": "ａna",
+          "answer": "2",
+          "d": "eKGD0Yo8ydTQMdiro9rEqQmJNnI9y7x4FgAFsbJmcGk"
+        },
+        {
+          "name": "𐐀",
+          "answer": "2",
+          "d": "-GrJ7YeFb08o-Bm0yHNXyluxC-KnKKI_8Sv_nwo8hG4"
+        },
+        {
+          "name": "Cy",
+          "answer": "2",
+          "d": "4D-pj6Zl2cConTPyPl12wFN33IFHb2UKgkFanAQ_xHg"
+        }
+      ],
+      "expected": {
+        "counts": [
+          1,
+          0,
+          3
+        ],
+        "fingerprint": "+U8iTcTyil"
+      }
+    },
+    {
+      "sid": "bands-vBrj",
+      "chat": "[20/12/2026, 14:00:00] dee: BU1.bands-vBrj.dee.S.B.WyJsb3ciLCJtaWQiLCJoaWdoIiwidG9wIl0.cc3hhQ\n[20/12/2026, 14:00:01] dee: BU1.bands-vBrj.dee.K.Sh6kzF60EgADbtxs8VzZiqXJlnFX7qGuIPzETcP/a28.mVgCAFbW/BfCLLgAOPsfbg.JA27nL\n[20/12/2026, 14:00:02] eve: BU1.bands-vBrj.eve.K.MNiPmYCw9N7C4WdxKS7WdMzdtSaXkaSzcGoESys/xkk.P8NTBAT+0hGTZm0UT3c9Vw.foqmkR\n[20/12/2026, 14:00:03] fay: BU1.bands-vBrj.fay.K.IMgF/pO0W4pMUwikBKd0cH5841sKnuXi0Xp50QM0rD4.FLF40nhv648DQcbhk4eZPA.nhyL8M\n[20/12/2026, 14:00:04] gus: BU1.bands-vBrj.gus.K.GdIjNi9J8Qlq7jcBY8jwhZ5LJ106ZGt/I05JqAVIQR0./MwlCZb8jbsowDyFjHXLZA.3TkrAZ\n[20/12/2026, 14:00:05] hal: BU1.bands-vBrj.hal.K.RlqaCvv690PKzrivzTU9ILtgt5aG59tm68m2aWhiq0w.Ctr7j1k6OX5qT/LGqD+exw.GvYtzo\n[20/12/2026, 14:00:06] dee: BU1.bands-vBrj.dee.C.5.NU4+42HlWNAytCRYzq8YJw.WJJN/F8lDyT4p8sZjPq3CQ.fOakjK\n[20/12/2026, 14:00:07] eve: BU1.bands-vBrj.eve.C.5.NU4+42HlWNAytCRYzq8YJw.4QqhspasYKu/clfw3DyD9Q.xxXZU2\n[20/12/2026, 14:00:08] fay: BU1.bands-vBrj.fay.C.5.NU4+42HlWNAytCRYzq8YJw.T148Bd8M2ogcEjD/lCZHmQ.PqSc9A\n[20/12/2026, 14:00:09] gus: BU1.bands-vBrj.gus.C.5.NU4+42HlWNAytCRYzq8YJw.axaSfRQcno0bbiz55lEA/w.pgl8JX\n[20/12/2026, 14:00:10] hal: BU1.bands-vBrj.hal.C.5.NU4+42HlWNAytCRYzq8YJw.CQSqIe/VlEM3Xmw31AMVUg.rhi0ic\n[20/12/2026, 14:00:11] dee: BU1.bands-vBrj.dee.R.1503919476391975470-12949551973858136981-9157979370362582878-7251295499289269617.TUyhh3RSP+CP2bTAZHlIOQ.YjhRMz\n[20/12/2026, 14:00:12] eve: BU1.bands-vBrj.eve.R.5963487968418865975-5424871597790230752-2054361865506102595-8067217889171865740.io7h+j3FL1mP+jIEopEwTg.DNr/eG\n[20/12/2026, 14:00:13] fay: BU1.bands-vBrj.fay.R.11254743686788066595-10973537492430465589-3535860153844256156-2171802565804415670.IqGqO0zhNb7xukt4VFC1QQ.19CdK/\n[20/12/2026, 14:00:14] gus: BU1.bands-vBrj.gus.R.93492875202879094-17121554479417355966-3823143239470833394-17859817554816623168.7JWAGXrcWSBbjRW1QRwu3g.kIEKal\n[20/12/2026, 14:00:15] hal: BU1.bands-vBrj.hal.R.18077844140617316099-8870716677632465562-18322143518235328209-1543354638336929039.8qPT8jQb0l5rhg6RzXH0Yg.0ZCLtY\n",
+      "job": {
+        "kind": "B",
+        "labels": [
+          "low",
+          "mid",
+          "high",
+          "top"
+        ]
+      },
+      "members": [
+        {
+          "name": "dee",
+          "answer": "0",
+          "d": "4HEZjERf04HcManF8-0xHDdE06Nuy9wTXB2T9tX5IU8"
+        },
+        {
+          "name": "eve",
+          "answer": "1",
+          "d": "WAFWSG-ZFzddRfBauJc4o_keqY-wNEMMP3lFHwDsmFY"
+        },
+        {
+          "name": "fay",
+          "answer": "1",
+          "d": "2JrTuINDrNdAFPMfGDuD_vQxj7Ggp218bbERvH_AVXY"
+        },
+        {
+          "name": "gus",
+          "answer": "3",
+          "d": "UPbbE3PJA62E0BHY2gU6rbowU799WZ61HL9PMG4AVUk"
+        },
+        {
+          "name": "hal",
+          "answer": "3",
+          "d": "sFxEaY3BrAx5_QF5mPiRfCtT-QXmJkaOnXEqVxThE0I"
+        }
+      ],
+      "expected": {
+        "counts": [
+          1,
+          2,
+          0,
+          2
+        ],
+        "fingerprint": "hOGWsZ1ZLR"
+      }
+    }
+  ]
+}
