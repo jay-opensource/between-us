@@ -370,6 +370,7 @@ None of this is built yet:
   - `result.js`: masks, the commit and reveal, their checks, and the summary.
 - `ui.js`: the real flow for one person. `demo.js`: "Play 4 people" and its attacks.
 - `tests/`: the Node tests, `test_group.js` (plays a group through), `test_chrome.js` (headless Chrome), `recompute_test.py` (the Python check) and the self-test page.
+- `LICENSE`: MIT.
 - `.github/workflows/ci.yml`: the Node tests (with `BU_LONG=1`) on Ubuntu, Windows and macOS, failing if no browser is there; the Python check on 3.11 and 3.x. `pages.yml` publishes to GitHub Pages and runs only by hand.
 
 ## 🚧 Honest limits
@@ -416,3 +417,7 @@ Pick one way in:
 - Double-click `index.html` in a clone.
 - Open https://jay-opensource.github.io/between-us/
 - Run the tests with `node --test "tests/*.test.js"` (Node 22 or newer) and `python -m unittest discover -s tests -p "*_test.py"` (Python 3.11 or newer).
+
+## 📄 License
+
+MIT. See [LICENSE](LICENSE).
