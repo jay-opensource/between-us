@@ -138,13 +138,15 @@ function jsonOf(text) {
   }
 }
 
+const DAMAGED = "The saved data for this session is damaged; press Forget everything.";
+
 // why: the store lives outside this file and can be changed by hand, so a saved value is checked
 // as it is read: a damaged one is one plain refusal, not an error deep in a later step
 function saved(s, field, valid) {
   const text = s.store.get(slot(s, field));
   const value = jsonOf(text);
   if (text === null || valid(value)) return value;
-  refuse("damaged", "The saved data for this session is damaged; press Forget everything.");
+  refuse("damaged", DAMAGED);
 }
 
 // why: two tabs sharing one store can both find a field empty and fill it; it is read again
@@ -156,6 +158,34 @@ function keep(s, field, value, valid) {
 
 const isKeys = (v) => typeof v?.jwk?.d === "string" && goodKey(v.pub, v.rand);
 const isCodes = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string");
+// why 9: the X25519 base point, so the secret shared with it is the key's own public key
+const BASE_POINT = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 9 : 0));
+
+// why: a saved value can be changed by hand into one of the right shape; a key that does not
+// import, or is not the private half of the saved public key, would fail deep in a later step
+async function keyHolds({ jwk, pub }) {
+  const own = await crypto.subtle.importKey("jwk", jwk, X25519, false, ["deriveBits"]);
+  const base = await crypto.subtle.importKey("raw", BASE_POINT, X25519, true, []);
+  return toB64(await crypto.subtle.deriveBits({ ...X25519, public: base }, own, 256)) === pub;
+}
+
+async function savedKeys(s) {
+  const keys = saved(s, "key", isKeys);
+  const holds = keys && await keyHolds(keys).catch(() => false);
+  return keys === null || holds ? keys : refuse("damaged", DAMAGED);
+}
+
+// why: the saved C and R are posted as they are, so they must read back as my own codes
+const ownCode = async (s, text, kind) => {
+  const read = CODE.test(text) ? await codeIn(text) : null;
+  return read?.text === text && read.sid === s.sid && read.name === s.name && read.kind === kind;
+};
+
+async function savedCodes(s) {
+  const codes = saved(s, "r", isCodes);
+  const ours = codes && await ownCode(s, codes[0], "C") && await ownCode(s, codes[1], "R");
+  return codes === null || ours ? codes : refuse("damaged", DAMAGED);
+}
 
 function nameOf(raw) {
   const name = typeof raw === "string" ? raw.normalize("NFC") : "";
@@ -366,10 +396,10 @@ async function nextCode(s, me, done) {
   const late = "The member list of this session is fixed; join the next session.";
   if (s.commits.length && !mine(s.members)) refuse("too-late", late);
   if (done) return null;
-  const keys = saved(s, "key", isKeys);
+  const keys = await savedKeys(s);
   if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? await freshKeys(s));
   if (keys) return me.ready ? commit(s, me, keys) : null;
-  const [c, r] = saved(s, "r", isCodes) ?? [];
+  const [c, r] = (await savedCodes(s)) ?? [];
   if (!c) restart("lost", "Your key and answer are not in this browser");
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;

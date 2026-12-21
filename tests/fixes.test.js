@@ -2,7 +2,7 @@
 // Each test is one break-round finding, kept as the case that failed before its fix.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { advance, startCode, readChat } = require("../core.js");
+const { advance, startCode, readChat, makeCode, newKeys } = require("../core.js");
 const { memoryStore, makeGroup, post, start, turn, playOut } = require("./test_group.js");
 
 const sidOf = async (chat) => (await readChat(chat)).codes[0].sid;
@@ -167,3 +167,45 @@ test("a saved key with the posted public key but another random value is not min
     const out = await advance(group.chat, ana, ana.store);
     assert.equal(out.refusal?.code, "other-key", show(out));
   });
+
+const DAMAGED = {
+  code: "damaged",
+  text: "The saved data for this session is damaged; press Forget everything.",
+};
+
+// rounds of turns, then ana's saved `field` is changed by `change`, then she presses Next
+async function savedChanged(rounds, field, change) {
+  const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  for (let i = 0; i < rounds; i++) for (const p of group.people) await turn(group, p);
+  const [ana] = group.people;
+  const slot = `bu:${await sidOf(group.chat)}:ana:${field}`;
+  ana.store.set(slot, JSON.stringify(await change(JSON.parse(ana.store.get(slot)), group)));
+  return advance(group.chat, ana, ana.store);
+}
+
+test("a saved key that does not import or is not the saved public key's: damaged", async () => {
+  const other = await newKeys();
+  const changes = [
+    (keys) => ({ ...keys, jwk: { d: "AAAA" } }),
+    (keys) => ({ ...keys, jwk: { ...keys.jwk, d: "AAAA" } }),
+    (keys) => ({ ...keys, jwk: other.jwk }),
+  ];
+  for (const change of changes) {
+    assert.deepEqual((await savedChanged(1, "key", change)).refusal, DAMAGED, `${change}`);
+  }
+});
+
+test("a saved C and R that are not my own codes of this session: damaged", async () => {
+  const changes = [
+    () => ["hello", "world"],
+    ([c, r]) => [r, c],
+    ([c]) => [c, c],
+    ([c, r]) => [c, `${r}.extra`],
+    ([c, r]) => [c.replace(".ana.", ".ben."), r],
+    async ([, r]) => [await makeCode("other-AAAA", "ana", "C", ["1"]), r],
+  ];
+  for (const change of changes) {
+    assert.deepEqual((await savedChanged(2, "r", change)).refusal, DAMAGED, `${change}`);
+  }
+});
