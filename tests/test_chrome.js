@@ -43,14 +43,45 @@ function dumpDom(file, budget = 10000) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bu-chrome-"));
   const options = { maxBuffer: 20 * 1024 * 1024, timeout: budget + 60000 };
   return new Promise((resolve, reject) => {
-    execFile(browser, flags(profile, budget, pathToFileURL(file).href), options, (error, out) => {
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    const url = pathToFileURL(file).href;
+    execFile(browser, flags(profile, budget, url), options, async (error, out) => {
+      await removeFolder(profile);
       return error ? reject(error) : resolve(out);
     });
   });
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Resolves true when the promise settles within ms, false when the time runs out.
+// why clearTimeout: a timer left running would keep the test process alive for its full time
+function within(promise, ms) {
+  let timer;
+  const timeout = new Promise((done) => {
+    timer = setTimeout(done, ms, false);
+  });
+  return Promise.race([promise.then(() => true), timeout]).finally(() => clearTimeout(timer));
+}
+
+// Removes a folder this run made, by its exact path, retrying for 5 s. It never throws.
+// why: Chrome's helper processes (zygote, crashpad) can still write into the profile folder after
+// the main process has exited, so the first tries can fail with ENOTEMPTY; a leftover folder
+// under the temp folder is harmless and must never fail a test, so it is named in a warning
+async function removeFolder(folder) {
+  const end = Date.now() + 5000;
+  for (;;) {
+    try {
+      fs.rmSync(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (Date.now() < end) {
+        await sleep(300);
+        continue;
+      }
+      return console.warn(`left in the temp folder: ${folder} (${error.code})`);
+    }
+  }
+}
 
 // why a try: on Windows, reading the file while Chrome still writes it fails with EBUSY
 function readSoft(file) {
@@ -132,17 +163,20 @@ async function attach(page, url) {
   await until(page, "document.body?.dataset.ready === 'yes'", 10000);
 }
 
-// Starts headless Chrome with a fresh profile folder; stop() ends it and removes the folder by
-// its exact path
+// Starts headless Chrome with a fresh profile folder; stop(graceful) ends it and removes the
+// folder by its exact path
 function launch(browser) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bu-cdp-"));
   const chrome = spawn(browser, ["--headless=new", "--disable-gpu", "--no-first-run",
     "--no-default-browser-check", `--user-data-dir=${profile}`, "--remote-debugging-port=0"]);
   const exited = new Promise((done) => chrome.on("exit", done));
-  const stop = async () => {
-    chrome.kill();
-    await exited;
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  // why the waits: after Browser.close Chrome shuts its helper processes down itself, so it is
+  // given time first; SIGTERM, then SIGKILL, only when it does not exit
+  const stop = async (graceful) => {
+    if (!(graceful && await within(exited, 5000))) chrome.kill();
+    if (!await within(exited, 5000)) chrome.kill("SIGKILL");
+    await within(exited, 5000);
+    await removeFolder(profile);
   };
   return { profile, stop };
 }
@@ -166,9 +200,12 @@ async function openPage(file) {
     await stop();
     throw error;
   });
-  const close = () => {
+  // why Browser.close: it makes Chrome quit and clean up its helper processes, which a SIGTERM
+  // to the main process does not; the reply may never come as Chrome exits, so it is time-limited
+  const close = async () => {
+    await within(call(page, "Browser.close").catch(() => {}), 3000);
     page.socket.close();
-    return stop();
+    return stop(true);
   };
   return { close, problems: page.problems, run: (expression) => run(page, expression),
     until: (expression, ms) => until(page, expression, ms),
