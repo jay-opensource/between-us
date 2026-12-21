@@ -493,6 +493,19 @@ test("a Next that gives a code to post scrolls to it and moves focus to its Copy
   }
 });
 
+const doneReply = () => ({ ...listReply(), step: { n: 3, of: 3, waitingFor: [] },
+  result: { job: { kind: "T" }, total: 9n, average: "4.5", fingerprint: "AB12" } });
+
+test("a result is brought into view, and Leave and its hint go with the session done",
+  async () => {
+    const page = await loadPage(doneReply);
+    await page.press("next");
+    assert.equal(page.byId("result").hidden, false);
+    assert.deepEqual(page.byId("result").scrolled, { block: "nearest", behavior: "smooth" });
+    assert.equal(page.byId("leave").hidden, true);
+    assert.equal(page.byId("leave-hint").hidden, true);
+  });
+
 test("the start code goes once a Next finds a session in a chat that holds it", () => {
   const job = { kind: "T" };
   assert.equal(ui.startPosted(job, "BU1.s", "[9:00] ana: BU1.s"), true);

@@ -306,8 +306,9 @@ function showOutcome(out, me) {
   setLine($("step"), out.step ? stepLine(out.step, out.result) : "");
   setList($("notes"), capNotes(out.notes ?? []));
   showResult(out.result);
-  // why: Leave ends the session in progress; with none, it would do nothing
-  for (const id of ["leave", "leave-hint"]) $(id).hidden = !(out.job || out.step);
+  // why: Leave ends the session in progress; with none, or with it done, it would do nothing
+  const live = Boolean(out.job || out.step) && !out.result;
+  for (const id of ["leave", "leave-hint"]) $(id).hidden = !live;
   if (out.job) showAnswer(out.job, out.members);
   else if (me.leave && !out.refusal) hideAnswer();
   // why: a refusal shown by its field leaves nothing else to show here
