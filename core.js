@@ -6,6 +6,7 @@
 // the parts before this file; in Node, where each file has its own scope, the block at the end
 // runs them as classic scripts in the one global scope, in the same order, so tests run the
 // code the page runs
+
 // why: with no newer start code the session just left would still be current, and reading it
 // would make a fresh key there or refuse for the key just deleted
 const LEFT_NOTE = "You left this session. When someone posts a new start code, " +
