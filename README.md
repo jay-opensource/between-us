@@ -16,7 +16,7 @@ You need only a browser.
 - Or clone this repository and double-click `index.html`. Nothing to install, no account, and the page sends nothing over the network.
 - Press "Play 4 people". Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day in one shared chat. Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code and press "Next for everyone".
 - To try the real flow alone, play three people in one tab (steps under [Use it with your group](#use-it-with-your-group)). In the "Start a new session" box, make a start code as ana and paste it into the chat box. Then go round ana, ben and cy three times, for the keys, the commits and the reveals. Each turn: type the name, press Next, and add the code the page shows to the end of the chat box. Keys are saved per name, so the three do not mix.
-- When the page asks for an answer, type one, tick "The member list is right" and press Next. Switching the name clears the tick, so press Next once after each switch before you tick. A fourth round of names, each with Next, shows the same total and fingerprint for all three. I ran these steps once in headless Chrome from `index.html`, and they gave a total of 161500 and one fingerprint for all three names.
+- When the page asks for an answer, type one, tick "The member list is right" and press Next. Switching the name clears the tick, so press Next once after each switch before you tick. A fourth round of names, each with Next, shows the same total and fingerprint for all three. I ran these steps in headless Chrome from `index.html` with the answers 52000, 61000 and 48500, and all three names got a total of 161500 and one fingerprint.
 
 ## Threat model in five lines
 
@@ -113,7 +113,7 @@ The C fixes every masked answer before anyone reveals. Without it, the last pers
 
 ## How I built it
 
-- **Tests first, then attacks.** Each behaviour started as a failing test. Separate review rounds then tried to break the design and the code. Each problem they proved got a test and a fix.
+- **Tests, then attacks.** Each part of the engine has its tests. Separate review rounds then tried to break the design and the code. Each problem they proved got a fix and a test, kept in `tests/fixes.test.js` and `tests/attacks.test.js`.
 - **Checks from outside the engine.** X25519 passes RFC 7748's vectors three ways: on Web Crypto in Node, in a self-test page in your own browser, and in a separate X25519 written in Python. That Python program also recomputes every number of three saved sessions with the standard library only.
 - **Code rules, checked by a test** on every script in the root: lines up to 100 characters, functions up to 20 lines, at most 4 parameters, nesting at most 3 deep, and no top-level name declared twice.
 - **A look taken from the subject.** The page is warm paper with one colour per person in the demo. A tint drawn from the masks' own + and − sits behind the opening and behind "What the chat saw". The demo's chat runs down its own column, and the fingerprint is a stamp, the same mark on every person's result.
@@ -127,7 +127,7 @@ The C fixes every masked answer before anyone reveals. Without it, the last pers
 
 ## Accomplishments I'm proud of
 
-- A separate Python program, with its own X25519, recomputes every key, mask, commit, total and fingerprint of three saved sessions, and refuses each of 12 one-byte changes to them.
+- A separate Python program, with its own X25519, recomputes every key, mask, commit, total and fingerprint of three saved sessions, and refuses each of 12 changes to one value in them.
 - RFC 7748's X25519 test vectors pass on Web Crypto in Node and in a real browser.
 - Random groups of 3 to 20 people give exactly the brute-force totals, counts and median bands.
 - Every bad input the tests try gets one plain sentence, and no raw error comes out of the engine.
@@ -188,7 +188,7 @@ Run the whole suite with one command. You need Node 22 or newer and no packages:
 node --test "tests/*.test.js"
 ```
 
-By default it runs 100 random groups and took about 36 seconds here (180 tests: 179 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 5 minutes (299 seconds) for `tests/flow.test.js` alone:
+By default it runs 100 random groups and took about 33 seconds here (193 tests: 192 passed, 1 skipped on purpose; Node 22.22.1, with other work running on the same computer). `BU_LONG=1` runs the full 1,000 random groups, as CI does. That took about 3.5 minutes (208 seconds) for `tests/flow.test.js` alone:
 
 ```
 BU_LONG=1 node --test "tests/*.test.js"
@@ -204,9 +204,9 @@ The suite covers:
 - The demo in headless Chrome (`tests/smoke.test.js`): every result worked out by hand, both attacks, a 320-pixel window with no sideways scroll, and no console error. The self-test page `tests/selftest.test.html` must show "ok". With no Chrome or Edge, these two are skipped.
 - A chi-square test that masked values are spread evenly, the saved chats in `tests/fixture.json`, and the code rules on every script in the root.
 
-A review round also changed the code on purpose, one change at a time, to see whether the tests noticed. Each change they missed now has a test. One more test is skipped on purpose: it rewrites `tests/fixture.json` and runs only when `BU_WRITE_FIXTURE=1` is set.
+To see whether the tests catch wrong code, eight hand-made changes to `core.js` were tried at ship, one at a time, and each one failed the suite: a key equal to p let in, the median band taken from the wrong person, the average rounded down, a commit hash without its salt, no same-key check, a range allowed to reach 2^63, 5,001 codes read, and a saved key with another random value taken as yours. One more test is skipped on purpose: it rewrites `tests/fixture.json` and runs only when `BU_WRITE_FIXTURE=1` is set.
 
-The outside check needs Python 3.11 or newer and the standard library only. It recomputes every value of three saved sessions with its own X25519, and checks that 12 one-byte changes are each refused. It took about 1 second here:
+The outside check needs Python 3.11 or newer and the standard library only. It recomputes every value of three saved sessions with its own X25519, and checks that each of 12 changes to one value is refused. It took about 1 second here:
 
 ```
 python -m unittest discover -s tests -p "*_test.py"
@@ -228,7 +228,7 @@ python -m unittest discover -s tests -p "*_test.py"
 - **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a prank start code would strand anyone still finishing the first session.
 - **Plain codes.** Dot-joined fields, base64 without padding, decimal masked values. An earlier plan with base32 and length prefixes needed more code.
 - **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person. It is refused only once the session is past that step, so a junk line posted early never blocks a session.
-- **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and `core.js` ends with one guarded `module.exports` line for Node. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
+- **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and `core.js` ends with one guarded `module.exports` statement for Node. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
 - **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine, and CI rebuilds its saved sessions from the current `core.js` before running it, so any change the Python maths disagrees with fails. CI fails if no browser is there, so the browser tests cannot skip in silence.
 - **No rerun code.** An earlier design had a code to rerun a session without someone who did not reveal. An attack on the design broke its guard, so it was cut. Instead, the group leaves the session and starts a new one without that person.
 
@@ -245,7 +245,8 @@ Between Us does not protect against everything:
 - **The result is not secret from the chat.** Anyone who can read the chat can add up the reveal codes.
 - **The result needs every member.** If one member never reveals, there is no result. The others leave the session and start a new one without them.
 - **Two results over almost the same people give away the difference.** Run a question again with one person added or left out, and the difference of the two totals is that person's answer. With one person swapped, it is the difference of two answers. The page cannot see across sessions, so the group must not rerun a question with one person changed.
-- **The private key waits in local storage** between the K and the C, as an extractable key. Anything that can read this page's storage in that time can read it.
+- **The private key waits in local storage** between the K and the C, as an extractable key. Anything that can read this page's storage in that time can read it. When the page is opened by double-clicking `index.html`, Chrome gives every HTML file opened from disk the same storage, so any other downloaded HTML file opened in that time can read your key. Between posting your key and your commit, open no other downloaded HTML file, or use the live link instead.
+- **Pooled keys tell no more than the result.** Members who copy their private keys before their commits and pool them can strip their own masks from a reveal. With the keys of all but two members, the mask those two share still hides each answer, so the pool learns only the sum of the two, which the result already tells them.
 
 ## Prior art
 
@@ -254,11 +255,11 @@ No project doing the whole idea was found: no server, no organiser and no instal
 The closest work:
 
 - Bonawitz et al., "Practical Secure Aggregation for Federated Learning on User-Held Data", arXiv 1611.04482 (https://arxiv.org/abs/1611.04482). It describes secure aggregation, where parties "collaboratively compute the sum of those values without revealing the values themselves". Between Us builds on this scheme.
-- Royal-lobster/BallotZero: browser voting with the same idea of pairwise ECDH masks that cancel in the sum (a DC-net). Each voter connects a crypto wallet, and the election's creator sets it up and collects every ballot link to tally; if a voter drops out, the tally is lost.
-- systemslibrarian/crypto-lab-silent-tally: a browser demo of secure summation with Shamir secret sharing, in which five hospitals' inputs are shown on one screen. Its source is TypeScript and Rust, built with npm.
-- multiparty/web-mpc (Boston University): web-based surveys with multiparty computation. It needs Node.js, MongoDB and a server, and one person creates the session and keeps the key that unmasks the result.
-- ammartahir24/SecureAggregation: Bonawitz's algorithm in Python, with a Flask and Socket.IO server, for machine learning.
-- MPyC (lschoe/mpyc): a Python library for multiparty computation between parties that each run it.
+- Royal-lobster/BallotZero: browser voting with the same idea of pairwise ECDH masks that cancel in the sum (a DC-net). Each voter connects a crypto wallet, and the election's creator sets it up and collects every ballot link to tally; if a voter drops out, the tally is corrupted.
+- systemslibrarian/crypto-lab-silent-tally: a browser demo of secure summation with Shamir secret sharing across five hospitals, whose classroom view shows all five inputs on one screen. Its source is TypeScript and Rust, built with npm.
+- multiparty/web-mpc: web-based data collection and aggregation with multiparty computation. It needs Node.js, MongoDB and a server, and whoever generates a session saves the secret key needed to unmask the results.
+- ammartahir24/SecureAggregation: Bonawitz's algorithm in Python, with a server, built on Flask, socketio and socketIO_client, for machine learning.
+- MPyC (lschoe/mpyc): a Python library for secure multiparty computation.
 - JIFF (multiparty/jiff): a JavaScript library for multiparty computation, whose clients connect through a JIFF server.
 
 No code was copied from these projects. The outside material is the RFC 7748 test vectors, in `tests/keys.test.js`, `tests/recompute_test.py` and `tests/selftest.test.html`, and the X25519 in `tests/recompute_test.py`, written from the description in RFC 7748 section 5.
