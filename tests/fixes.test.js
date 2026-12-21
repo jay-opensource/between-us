@@ -390,3 +390,24 @@ test("a junk line under a late, non-member name is a note: the session finishes"
     assert.deepEqual(await totals(group), ["12", "12", "12"], kind);
   }
 });
+
+test("after a result, an older chat with my K but not my R: old-chat, not a step to redo",
+  async () => {
+    const group = makeGroup(["ann", "ben", "cat"], ["1", "2", "3"]);
+    await start(group, "old", "T", { min: 0, max: 9 });
+    await playOut(group);
+    const [ann] = group.people;
+    const lines = group.chat.split("\n");
+    const upTo = (kind) => lines.slice(0, lines.findIndex((l) => l.includes(`.ann.${kind}.`)));
+    for (const kind of ["C", "R"]) {
+      for (const ready of [false, true]) {
+        const out = await advance(`${upTo(kind).join("\n")}\n`, { ...ann, ready }, ann.store);
+        assert.deepEqual([out.refusal, out.next], [OLD_CHAT, null], `${kind} ${ready}`);
+      }
+    }
+    const { codes } = await readChat(group.chat);
+    const bens = codes.find((c) => c.kind === "R" && c.name === "ben").text;
+    const outs = await everyone({ ...group, chat: group.chat.replace(bens, "") });
+    assert.deepEqual(outs[1].refusal, OLD_CHAT);
+    for (const out of [outs[0], outs[2]]) assert.deepEqual(out.step.waitingFor, ["ben"]);
+  });

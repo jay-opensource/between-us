@@ -450,12 +450,13 @@ async function commit(s, me, keys) {
   return kept;
 }
 
+const OLDER_CHAT = "This chat is older than your own codes; paste the whole chat, up to now.";
+
 // why: my saved R, or my mark of a finished session, was made when my K was in the chat, so a
 // chat without my K is an older copy; a key made for it would never be posted, or would be a
 // second K, and stall the session or turn its result into a refusal
 async function freshKeys(s) {
-  const older = "This chat is older than your own codes; paste the whole chat, up to now.";
-  if (hasSlot(s, "r") || hasSlot(s, "done")) refuse("old-chat", older);
+  if (hasSlot(s, "r") || hasSlot(s, "done")) refuse("old-chat", OLDER_CHAT);
   return keep(s, "key", await newKeys(), isKeys);
 }
 
@@ -472,9 +473,10 @@ async function nextCode(s, me, done) {
   if (keys) return me.ready ? commit(s, me, keys) : null;
   const [c, r] = (await savedCodes(s)) ?? [];
   const lost = "Your key and answer are not in this browser";
-  // why: with my R in the chat, or this session finished here, I have done my part; the step
-  // says who the session waits for
-  if (!c) return mine(s.reveals) || hasSlot(s, "done") ? null : restart("lost", lost);
+  // why: with my R in the chat I have done my part; the step says who the session waits for.
+  // My mark of a finished session means my C and R were in the chat, so this is an older copy
+  if (!c && mine(s.reveals)) return null;
+  if (!c) return hasSlot(s, "done") ? refuse("old-chat", OLDER_CHAT) : restart("lost", lost);
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
   const other = "Your commit in this browser is not the one in the chat";
