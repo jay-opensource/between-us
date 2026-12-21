@@ -33,6 +33,8 @@ Entry in the **Freestyle** discipline of the Code Olympics Winter Championship 2
   <img src="docs/assets/demo.gif" width="860" alt="Animated demo of the real page: Play 4 people runs ana, ben, cy and dee through three jobs in one shared chat, then the page scrolls to the two columns, the masked numbers the chat saw beside the total of 233000 that each person learned">
   <br>
   <sub>Real frames from the page opened as a file in headless Chrome: Play 4 people, then the two columns</sub>
+  <br><br>
+  <a href="https://youtu.be/3DYXM8uNHn4"><strong>▶ Watch the 2-minute narrated demo on YouTube</strong></a>
 </p>
 
 **Jump to:** [Try it](#-try-it-in-60-seconds) · [Review in 10 minutes](#-review-it-in-10-minutes) · [How it works](#-how-it-works) · [Security and privacy](#-security-and-privacy) · [Proof](#-proof) · [Honest limits](#-honest-limits)
@@ -42,6 +44,7 @@ Entry in the **Freestyle** discipline of the Code Olympics Winter Championship 2
 You need only a browser.
 
 - Live: https://jay-opensource.github.io/between-us/ <!-- check: live link at ship -->
+- Video: a 2-minute narrated demo, https://youtu.be/3DYXM8uNHn4
 - Or clone this repository and double-click `index.html`. Nothing to install, no account, and the page sends nothing over the network.
 - Press "Play 4 people". Four people, ana, ben, cy and dee, find their total pay, their pay over bands and a poll on the lunch day in one shared chat. Read the two columns: what the chat saw, beside what each person learned. Then try "See for yourself", the two attacks, and an edit of your own: change one character of a code and press "Next for everyone".
 - To try the real flow alone, play three people in one tab (steps under [Use it with your group](#-use-it-with-your-group)). In the "Start a new session" box, make a start code as ana and paste it into the chat box. Then go round ana, ben and cy three times, for the keys, the commits and the reveals. Each turn: type the name, press Next, and add the code the page shows to the end of the chat box. Keys are saved per name, so the three do not mix.
