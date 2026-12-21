@@ -254,7 +254,7 @@ function fakeNode() {
   return node;
 }
 
-async function loadPage(reply) {
+async function loadPage(reply, made = () => ({})) {
   const nodes = new Map();
   const body = fakeNode();
   const byId = (id) => nodes.get(id) ?? nodes.set(id, fakeNode()).get(id);
@@ -264,7 +264,7 @@ async function loadPage(reply) {
   const localStorage = fakeStorage();
   localStorage.clear = () => localStorage.map.clear();
   const context = { document, localStorage, navigator: {}, crypto: globalThis.crypto, advance };
-  Object.assign(context, { startCode: async () => ({}), setTimeout, clearTimeout, Date });
+  Object.assign(context, { startCode: async () => made(), setTimeout, clearTimeout, Date });
   vm.runInContext("", vm.createContext(context));
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "ui.js"), "utf8"), context);
   while (body.dataset.ready !== "yes") await new Promise((done) => setImmediate(done));
@@ -351,6 +351,24 @@ test("Leave and its hint show only while advance returns a session", async () =>
     assert.equal(page.byId("leave").hidden, !shown);
     assert.equal(page.byId("leave-hint").hidden, !shown);
   }
+});
+
+test("an old refusal goes once a new press succeeds", async () => {
+  const replies = [{ refusal: { code: "no-start", text: "no start" }, notes: [] }, listReply()];
+  const bad = { refusal: { code: "x", text: "bad" } };
+  const starts = [bad, { next: "BU1.code" }, bad];
+  const page = await loadPage(() => replies.shift(), () => starts.shift());
+  await page.press("next");
+  assert.equal(page.byId("refusal").textContent, "Refused: no start");
+  await page.press("make");
+  assert.equal(page.byId("refusal").hidden, false, "a refused Make leaves it");
+  await page.press("make");
+  assert.equal(page.byId("refusal").hidden, true);
+  assert.equal(page.byId("outcome").hidden, true, "the outcome held only the refusal");
+  await page.press("make");
+  assert.equal(page.byId("start-refusal").hidden, false);
+  await page.press("next");
+  assert.equal(page.byId("start-refusal").hidden, true);
 });
 
 test("a refused Leave does not say the person left", async () => {

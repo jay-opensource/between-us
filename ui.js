@@ -186,11 +186,20 @@ function showJobFields() {
   $("labels").hidden = total;
 }
 
+// why: a refusal from an earlier press is about something this press has just put right; with no
+// session on show, the outcome held only that refusal
+function clearRefusals() {
+  setLine($("refusal"), "");
+  setLine($("start-refusal"), "");
+  if ($("leave").hidden) $("outcome").hidden = true;
+}
+
 async function pressMake() {
   const kind = $("job").value;
   const range = { min: $("min").value.trim(), max: $("max").value.trim() };
   const options = kind === "T" ? range : { labels: linesOf($("options").value) };
   const out = await startCode($("word").value, $("name").value, kind, options);
+  if (!out.refusal) clearRefusals();
   setLine($("start-refusal"), out.refusal ? refusalLine(out.refusal) : "");
   showCode($("start-code"), out.next);
 }
@@ -266,6 +275,7 @@ async function pressNext(leave) {
   const out = await advance(typed.chat, me, page.store);
   setBusy(false);
   showOutcome(out, me);
+  if (!out.refusal) setLine($("start-refusal"), "");
   // why: a tick that did not count was for a list this press has just replaced
   if (tick && !me.ready) $("ready").checked = false;
   if (out.job) page.shown = typed;
