@@ -88,7 +88,7 @@ async function editCode(browser, lineOf) {
     chat.dispatchEvent(new Event("input")); })()`);
 }
 
-const options = { skip: !findBrowser() && SKIP, timeout: 120000 };
+const options = { skip: findBrowser() ? false : SKIP, timeout: 120000 };
 
 test("the demo, played in a browser", options, async (t) => {
   const browser = await openPage(PAGE);
