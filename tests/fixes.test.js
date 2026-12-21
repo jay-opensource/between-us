@@ -140,3 +140,16 @@ test("a name edited in a C blames nobody: a note, and the poster's page gives th
     assert.ok(outs[0].notes.some((note) => /\bann\b.*damaged/.test(note)), outs[0].notes.join());
     assert.equal(outs[1].next, intact);
   });
+
+test("the starter's damaged K is a note before the commits and after: an S is not joining",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], ["1", "2", "3", "4"]);
+    await start(group, "pay", "T", { min: 0, max: 10 });
+    for (const p of group.people) await turn(group, p);
+    await damage(group, "ana", "K");
+    const outs = await everyone(group);
+    for (const out of outs) assert.equal(out.refusal, null, show(out));
+    assert.ok(outs[1].notes.some((note) => /\bana\b.*damaged/.test(note)), outs[1].notes.join());
+    const others = { ...group, people: group.people.slice(1) };
+    assert.deepEqual(await totals(others), ["9", "9", "9"]);
+  });
