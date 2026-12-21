@@ -7,7 +7,8 @@
 const BROWSERS = "Chrome 133, Edge 133, Firefox 130 or Safari 17";
 const NO_KEYS = `This browser cannot make the keys Between Us needs; use ${BROWSERS} or newer.`;
 const SMALL_GROUP = "With fewer than 5 people, the total says more about each person.";
-const GIVE = "Give your answer, tick \"The member list is right\" and press Next.";
+const GIVE = "When the member list shows everyone in the group, give your answer, " +
+  "tick \"The member list is right\" and press Next.";
 const WAIT = "Wait for the others' codes, then paste the chat here again and press Next.";
 const CHOOSE = "Choose one option, then press Next.";
 const FORGET = "Forget everything";

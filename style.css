@@ -58,8 +58,7 @@ h1 {
   margin: 0 0 var(--s1);
 }
 
-h2,
-summary {
+h2 {
   font: var(--section);
   margin: 0;
 }
@@ -180,9 +179,29 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.panel > button {
+  justify-self: start;
+}
+
 .next {
   justify-self: start;
   padding: 0 var(--s4);
+}
+
+details.panel {
+  display: block;
+}
+
+summary {
+  font: var(--section);
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  cursor: pointer;
+}
+
+details p {
+  margin-top: var(--s2);
 }
 
 a {

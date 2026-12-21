@@ -51,7 +51,8 @@ test("with no code to post, the page says whether to answer or to wait", async (
   await turn(group, ben);
   await turn(group, cy);
   const unready = await advance(group.chat, { ...ana, ready: false }, ana.store);
-  assert.match(ui.todoLine(unready, "ana"), /^Give your answer, tick "The member list is right"/);
+  const give = /^When the member list shows everyone in the group, give your answer, tick "The/;
+  assert.match(ui.todoLine(unready, "ana"), give);
   await turn(group, ana);
   const committed = await advance(group.chat, ana, ana.store);
   assert.equal(committed.step.n, 2);
