@@ -634,3 +634,24 @@ test("a locked answer opens again with the result and on Forget", async () => {
   assert.equal(page.byId("choice-answer").disabled, false);
   assert.notEqual(page.byId("tick-hint").textContent, LOCKED);
 });
+
+test("a refused Next hides the member list and answer, unless it is about the answer", async () => {
+  const noStart = { refusal: { code: "no-start", text: "no start" }, notes: [] };
+  const badAnswer = { refusal: { code: "bad-answer", text: "digits only" }, notes: [] };
+  const replies = [listReply(), noStart, listReply(), badAnswer];
+  const page = await loadPage(() => replies.shift());
+  page.type("chat", "c1");
+  page.type("name", "ana");
+  await page.press("next");
+  assert.equal(page.byId("answer-part").hidden, false);
+  assert.equal(page.byId("members").textContent, "Members in the chat: ana, ben");
+  await page.press("next");
+  assert.equal(page.byId("answer-part").hidden, true);
+  assert.equal(page.byId("ready").disabled, true, "the tick waits for a list shown again");
+  await page.press("next");
+  page.type("answer", "x");
+  await page.press("next");
+  assert.equal(page.byId("answer-part").hidden, false);
+  assert.equal(page.byId("answer-error").textContent, "digits only");
+  assert.equal(page.byId("answer").value, "x");
+});
