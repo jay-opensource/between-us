@@ -87,31 +87,29 @@ h1 {
   overflow-wrap: normal;
 }
 
-/* the opening: the page's name and promise read through a window in the masks' tint */
+/* the opening: the page's name and promise, and the button that shows it working, read
+   through windows in the masks' tint */
 main > header {
   grid-column: 1 / -1;
   padding: var(--s4);
   background: var(--tint);
   border-radius: var(--round);
+  display: grid;
+  gap: var(--s3);
 }
 
-main > header > * {
+main > header > div {
   box-sizing: border-box;
-  width: min(100%, 38rem);
-  padding: var(--s3) var(--s3) 0;
+  max-width: 38rem;
+  padding: var(--s3);
   background: var(--panel);
+  border-radius: var(--corner);
+  display: grid;
+  align-content: center;
+  gap: var(--s2);
 }
 
-main > header > :first-child {
-  border-radius: var(--corner) var(--corner) 0 0;
-}
-
-main > header > :last-child {
-  padding-bottom: var(--s3);
-  border-radius: 0 0 var(--corner) var(--corner);
-}
-
-main > header > p {
+main > header p {
   font: var(--lead);
 }
 
@@ -269,7 +267,8 @@ button:disabled {
   filter: none;
 }
 
-.panel > button {
+.panel > button,
+main > header button {
   justify-self: start;
 }
 
@@ -297,6 +296,7 @@ summary {
   min-height: var(--tap);
   cursor: pointer;
 }
+
 
 details.panel p {
   margin-top: var(--s2);
@@ -365,6 +365,19 @@ a {
   color: var(--result);
   background: var(--result-bg);
   font-variant-numeric: tabular-nums;
+}
+
+/* in a person's panel the result is the panel's last part, not a box of its own */
+.people .result {
+  padding: var(--s2) 0 0;
+  background: none;
+  border-top: var(--hair) solid var(--line);
+  border-radius: 0;
+}
+
+.outcome {
+  display: grid;
+  gap: var(--s2);
 }
 
 .word {
@@ -503,11 +516,16 @@ a {
 
 /* wide: the people on the left and the chat they share on the right, as in a chat app */
 @media (min-width: 75rem) {
+  main > header {
+    grid-template-columns: minmax(0, 38rem) minmax(0, 26rem);
+    justify-content: space-between;
+  }
+
   /* why the last row is 1fr: a chat taller than the people grows only that row, so the
      items on the left keep their spacing */
   .demo {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(5, auto) 1fr;
+    grid-template-rows: repeat(4, auto) 1fr;
     column-gap: var(--s3);
   }
 
@@ -517,7 +535,7 @@ a {
 
   .demo > .field {
     grid-column: 2;
-    grid-row: 1 / span 6;
+    grid-row: 1 / span 5;
     grid-template-rows: auto minmax(16rem, 1fr);
   }
 
@@ -540,6 +558,7 @@ a {
 
   main > header {
     padding: var(--s2);
+    gap: var(--s2);
   }
 
   main > header > * {

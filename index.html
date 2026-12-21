@@ -9,9 +9,15 @@
 <body>
 <main>
 <header>
+<div>
 <h1>Between Us</h1>
 <p>A group finds its total, its spread over bands, or the result of a secret vote, and nobody
 sees anyone else's answer. The codes travel through the group chat.</p>
+</div>
+<div>
+<p>See it work: four people find their total pay in one chat, and nobody's pay is shown.</p>
+<button id="play" type="button" class="next">Play 4 people</button>
+</div>
 </header>
 <p id="no-keys" class="refused" role="alert" hidden></p>
 
@@ -23,11 +29,10 @@ its own keys and answers, and reads only the shared chat. Press Play to watch th
 total of their pay, their pay over bands and a poll on the lunch day, one after another in one
 chat.</p>
 </header>
-<button id="play" type="button" class="next">Play 4 people</button>
 <p id="demo-now" role="status" hidden></p>
 <div id="people" class="people"></div>
 <p id="demo-small" hidden></p>
-<div class="panel field">
+<div class="field">
 <label for="demo-chat">The shared chat</label>
 <textarea id="demo-chat" rows="12" spellcheck="false" autocomplete="off"
   placeholder="The codes the four post will appear here."></textarea>
@@ -190,7 +195,7 @@ team-pay.</p>
 </div>
 </section>
 
-<section id="outcome" class="panel" aria-label="What happens now" hidden>
+<section id="outcome" class="outcome" aria-label="What happens now" hidden>
 <p id="refusal" class="refused" role="alert" hidden></p>
 <div id="next-code" class="code-box" hidden>
 <p class="code" data-code></p>
@@ -216,7 +221,7 @@ team-pay.</p>
 can already work out the others' total.</p>
 </section>
 
-<section class="panel" aria-label="Forget everything">
+<section class="outcome" aria-label="Forget everything">
 <button id="forget" type="button" class="second">Forget everything</button>
 <p id="forgotten" role="status" hidden></p>
 </section>
