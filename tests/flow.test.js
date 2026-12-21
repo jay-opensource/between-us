@@ -178,6 +178,10 @@ test("a bad word, name, job, option list or range is refused", async () => {
     [["w", "ana", "B", { labels: ["low", null] }], "bad-start"],
     [["w", "ana", "P", { labels: [{ x: 1 }, { y: 2 }] }], "bad-start"],
     [["w", "ana", "P", { labels: ["yes", "yes\u200B"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["no", "\u202Eon", "yes"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["\u200Fyes", "no"] }], "bad-start"],
+    [["w", "ana", "P", { labels: ["yes \u2067no\u2069", "no"] }], "bad-start"],
+    [["w", "ana", "B", { labels: ["low", "\u061Chigh"] }], "bad-start"],
     [["w", "ana", "P", { labels: ["\u3164", "yes"] }], "bad-start"],
     [["w", "ana", "P", { labels: ["yes", "yes "] }], "bad-start"],
     [["w", "ana", "P", { labels: ["José", "Jose\u0301"] }], "bad-start"],
@@ -191,7 +195,9 @@ test("a bad word, name, job, option list or range is refused", async () => {
   ];
   for (const [args, code] of cases) refused(await startCode(...args), code);
   assert.equal((await startCode("w", "ana", "T", { min: 5, max: 5 })).refusal, null);
-  for (const labels of [["yes", "Yes"], ["\u2764\uFE0F love", "\u{1F355} pizza"]]) {
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+  const emoji = [["\u2764\uFE0F love", "\u{1F355} pizza"], ["\u2764\uFE0F", family]];
+  for (const labels of [["yes", "Yes"], ...emoji]) {
     assert.equal((await startCode("w", "ana", "P", { labels })).refusal, null);
   }
   const top = 3074457345618258602n;
@@ -401,6 +407,22 @@ test("a member can leave a session that cannot finish; the newest start code the
     for (const result of results(await playOut(three))) assert.equal(result.total, 6n, what);
   }
 });
+
+test("leaving with no newer start code gives no code, keeps nothing and says what to do",
+  async () => {
+    const note = "You left this session. When someone posts a new start code, paste the chat " +
+      "and press Next.";
+    const left = { next: null, result: null, step: null, members: [], refusal: null,
+      notes: [note], job: null };
+    for (const posted of [false, true]) {
+      const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
+      await start(group, "pay", "T", { min: 0, max: 9 });
+      const [ana] = group.people;
+      await (posted ? turn(group, ana) : advance(group.chat, ana, ana.store));
+      assert.deepEqual(await advance(group.chat, { ...ana, leave: true }, ana.store), left);
+      assert.deepEqual(ana.store.keys(), [], `posted: ${posted}`);
+    }
+  });
 
 test("a missing or wrong-typed name, chat, word or options gets its own refusal", async () => {
   const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);

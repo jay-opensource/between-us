@@ -9,47 +9,144 @@
 <body>
 <main>
 <header>
+<div>
 <h1>Between Us</h1>
 <p>A group finds its total, its spread over bands, or the result of a secret vote, and nobody
 sees anyone else's answer. The codes travel through the group chat.</p>
+</div>
+<div>
+<p>See it work: four people find their total pay in one chat, and nobody's pay is shown.</p>
+<button id="play" type="button" class="next">Play 4 people</button>
+</div>
 </header>
 <p id="no-keys" class="refused" role="alert" hidden></p>
 
-<section class="panel" aria-label="Your name">
-<label for="name">Your name</label>
-<input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
-  aria-describedby="name-hint">
-<p id="name-hint" class="hint">1 to 20 letters, digits or dashes, the same all through the
-session.</p>
+<section id="demo" class="demo stack" aria-labelledby="demo-title">
+<header>
+<h2 id="demo-title">Try it: four people on one page</h2>
+<p>ana, ben, cy and dee each get a panel. Each panel runs the same code as the page below, keeps
+its own keys and answers, and reads only the shared chat. Press Play to watch them find the
+total of their pay, their pay over bands and a poll on the lunch day, one after another in one
+chat.</p>
+</header>
+<p id="demo-now" role="status" hidden></p>
+<div id="people" class="people"></div>
+<p id="demo-small" hidden></p>
+<div class="field">
+<label for="demo-chat">The shared chat</label>
+<textarea id="demo-chat" rows="12" spellcheck="false" autocomplete="off"
+  placeholder="The codes the four post will appear here."></textarea>
+</div>
+<div id="after" class="stack" hidden>
+<div class="columns">
+<section class="panel" aria-labelledby="saw-title">
+<h3 id="saw-title">What the chat saw</h3>
+<p class="hint">The numbers in each reveal code: the person's answer with masks added, mod
+2^64. The chat also holds every key and commit code, and no answer.</p>
+<div id="saw" class="stack"></div>
+</section>
+<section class="panel" aria-labelledby="learned-title">
+<h3 id="learned-title">What each person learned</h3>
+<p class="hint">Each panel worked this out from the chat alone. The same fingerprint means they
+all read the same codes.</p>
+<div id="learned" class="stack"></div>
+</section>
+</div>
+<section class="panel" aria-labelledby="see-title">
+<h3 id="see-title">See for yourself</h3>
+<p>Pick a reveal code from the chat and any answer. The page works out the mask that turns that
+answer into exactly that code.</p>
+<div class="field">
+<label for="pick-code">Reveal code</label>
+<select id="pick-code"></select>
+</div>
+<div id="any-number-part" class="field">
+<label for="any-number">Any answer</label>
+<input id="any-number" inputmode="numeric" autocomplete="off" value="12345">
+<p id="any-hint" class="hint" hidden></p>
+</div>
+<div id="any-option-part" class="field" hidden>
+<label for="any-option">Any answer</label>
+<select id="any-option"></select>
+</div>
+<ul id="mask-lines" class="mono" hidden></ul>
+<ul id="mask-sum" class="code" hidden></ul>
+<p class="hint">Without the pair keys, every answer fits this code equally well; the secrecy
+rests on the pair keys staying secret.</p>
+</section>
+<section class="panel" aria-labelledby="change-title">
+<h3 id="change-title">Change an answer after the commit</h3>
+<p>dee's attacker gets only the chat and dee's own saved data, as a real attacker would. In a
+new session, once everyone has committed, it posts a well-formed reveal code for dee with 25000
+added to dee's number and a fresh salt, in place of dee's real one. Then everyone presses
+Next.</p>
+<button id="tamper-answer" type="button">Post a changed reveal for dee</button>
+<ul id="answer-outcome" hidden></ul>
+</section>
+<section class="panel" aria-labelledby="copy-title">
+<h3 id="copy-title">Copy someone's key</h3>
+<p>dee's attacker gets only the chat. It starts a new session and posts a key code under dee's
+name that holds ana's public key, taken from the chat. Then everyone presses Next.</p>
+<button id="tamper-key" type="button">Post ana's key as dee's</button>
+<ul id="key-outcome" hidden></ul>
+</section>
+<section class="panel" aria-labelledby="edit-title">
+<h3 id="edit-title">Edit any code</h3>
+<p>The last eight lines of the shared chat are the lunch poll's commit and reveal codes. In one
+of them, change one letter or digit after the .C. or .R., then press Next for everyone: every
+panel refuses, and the other three name who posted it. If you tried an attack, press Play 4
+people again first.</p>
+<button id="next-all" type="button">Next for everyone</button>
+<ul id="edit-outcome" hidden></ul>
+</section>
+</div>
 </section>
 
-<section class="panel" aria-labelledby="start-title">
-<h2 id="start-title">Start a session</h2>
-<p class="hint">Only the person who starts the session does this.</p>
+<h2>Use it with your group</h2>
+
+<section class="panel flow" aria-label="Your steps">
+<div class="field">
+<h3><label for="name">1. Your name</label></h3>
+<input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
+  aria-describedby="name-hint name-error">
+<p id="name-hint" class="hint">1 to 20 letters, digits or dashes, the same all through the
+session.</p>
+<p id="name-error" class="refused" hidden></p>
+</div>
+
+<details id="start" class="start">
+<summary>Start a new session (only the person who starts does this)</summary>
+<div class="field">
 <label for="word">Session word</label>
 <input id="word" autocomplete="off" autocapitalize="off" spellcheck="false"
-  aria-describedby="word-hint">
+  aria-describedby="word-hint word-error">
 <p id="word-hint" class="hint">1 to 20 small letters, digits or dashes, for example
 team-pay.</p>
+<p id="word-error" class="refused" hidden></p>
+</div>
+<div class="field">
 <label for="job">Job</label>
 <select id="job">
 <option value="T">Total</option>
 <option value="P">Poll</option>
 <option value="B">Spread over bands</option>
 </select>
+</div>
 <div id="range" class="pair">
 <div class="field">
 <label for="min">Minimum</label>
-<input id="min" inputmode="numeric" autocomplete="off">
+<input id="min" inputmode="numeric" autocomplete="off" aria-describedby="range-error">
 </div>
 <div class="field">
 <label for="max">Maximum</label>
-<input id="max" inputmode="numeric" autocomplete="off">
+<input id="max" inputmode="numeric" autocomplete="off" aria-describedby="range-error">
 </div>
+<p id="range-error" class="refused" hidden></p>
 </div>
 <div id="labels" class="field" hidden>
 <label for="options">Options, one per line</label>
-<textarea id="options" rows="4" spellcheck="false"></textarea>
+<textarea id="options" rows="4" spellcheck="false" aria-describedby="options-error"></textarea>
+<p id="options-error" class="refused" hidden></p>
 </div>
 <button id="make" type="button">Make start code</button>
 <p id="start-refusal" class="refused" role="alert" hidden></p>
@@ -60,38 +157,45 @@ team-pay.</p>
 <button type="button" class="second" data-share hidden>Share</button>
 </div>
 <p data-said role="status" hidden></p>
-<p>Post this in the group chat, then paste the chat here and press Next.</p>
+<p>Post this in the group chat, then paste the chat below and press Next.</p>
 </div>
-</section>
+</details>
 
-<section class="panel" aria-labelledby="chat-title">
-<h2 id="chat-title">The chat</h2>
-<label for="chat">Paste the whole group chat here</label>
+<div class="field">
+<h3><label for="chat">2. Paste the whole group chat</label></h3>
 <textarea id="chat" rows="8" spellcheck="false" autocomplete="off"
   aria-describedby="chat-hint"></textarea>
 <p id="chat-hint" class="hint">Other messages and old sessions in it do no harm.</p>
-</section>
-
-<section id="answer-part" class="panel" aria-labelledby="answer-title" hidden>
-<h2 id="answer-title">Your answer</h2>
-<div id="total-answer" class="field">
-<label for="answer">Your number</label>
-<input id="answer" inputmode="numeric" autocomplete="off" aria-describedby="answer-range">
-<p id="answer-range" class="hint"></p>
 </div>
-<fieldset id="choice-answer" hidden>
-<legend>Choose one</legend>
-<div id="choices"></div>
-</fieldset>
+
+<div id="answer-part" class="field" role="group" aria-labelledby="answer-title" hidden>
+<h3 id="answer-title">3. Your answer and the member list</h3>
 <p id="members"></p>
 <p id="small" hidden></p>
+<div id="total-answer" class="field">
+<label for="answer">Your number</label>
+<input id="answer" inputmode="numeric" autocomplete="off"
+  aria-describedby="answer-range answer-error">
+<p id="answer-range" class="hint"></p>
+<p id="answer-error" class="refused" hidden></p>
+</div>
+<fieldset id="choice-answer" aria-describedby="choices-error" hidden>
+<legend>Choose one</legend>
+<div id="choices"></div>
+<p id="choices-error" class="refused" hidden></p>
+</fieldset>
 <label class="check"><input id="ready" type="checkbox"> The member list is right</label>
-<p class="hint">Tick it after each paste and Next, so you confirm the list you can see.</p>
+<p id="tick-hint" class="hint">Tick it after each paste and Next, so you confirm the list you can see.</p>
+</div>
+
+<p id="todo" class="todo" hidden></p>
+<div class="row">
+<button id="next" type="button" class="next">Next</button>
+<p id="reading" role="status" hidden></p>
+</div>
 </section>
 
-<button id="next" type="button" class="next">Next</button>
-
-<section id="outcome" class="panel" aria-label="What happens now" hidden>
+<section id="outcome" class="outcome" aria-label="What happens now" hidden>
 <p id="refusal" class="refused" role="alert" hidden></p>
 <div id="next-code" class="code-box" hidden>
 <p class="code" data-code></p>
@@ -102,7 +206,6 @@ team-pay.</p>
 <p data-said role="status" hidden></p>
 <p>Post this in the group chat, then paste the chat here again and press Next.</p>
 </div>
-<p id="todo" hidden></p>
 <div id="result" class="result" role="status" hidden>
 <p class="word">Result:</p>
 <ul id="result-lines"></ul>
@@ -114,11 +217,11 @@ team-pay.</p>
 <p id="step" hidden></p>
 <button id="leave" type="button" class="second">Leave this session</button>
 </div>
-<p class="hint">If someone has gone, leave this session and start a new one without them. They
+<p id="leave-hint" class="hint">If someone has gone, leave this session and start a new one without them. They
 can already work out the others' total.</p>
 </section>
 
-<section class="panel" aria-label="Forget everything">
+<section class="outcome" aria-label="Forget everything">
 <button id="forget" type="button" class="second">Forget everything</button>
 <p id="forgotten" role="status" hidden></p>
 </section>
@@ -137,5 +240,6 @@ others. The group chat carries every code, and the page sends nothing anywhere e
 </main>
 <script src="core.js"></script>
 <script src="ui.js"></script>
+<script src="demo.js"></script>
 </body>
 </html>
