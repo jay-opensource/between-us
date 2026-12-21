@@ -376,3 +376,17 @@ test("a finished session missing one R: the others are not told their key is los
       }
     }
   });
+
+test("a junk line under a late, non-member name is a note: the session finishes", async () => {
+  for (const kind of ["K", "C", "R"]) {
+    const group = makeGroup(["ann", "ben", "cat"], ["3", "4", "5"]);
+    await start(group, "pay", "T", { min: 0, max: 10 });
+    for (const p of group.people) await turn(group, p);
+    const zed = { name: "zed", answer: "1", ready: true, store: memoryStore() };
+    const late = (await advance(group.chat, zed, zed.store)).next;
+    await turn(group, group.people[0]);
+    post(group, "zed", late);
+    post(group, "mallory", `BU1.${await sidOf(group.chat)}.zed.${kind}.AAAAAA`);
+    assert.deepEqual(await totals(group), ["12", "12", "12"], kind);
+  }
+});
