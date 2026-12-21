@@ -283,7 +283,7 @@ async function walk(chatText, me, store) {
   const done = n === 3 && !unrevealed.length;
   const next = await nextCode(s, me, done);
   const result = done ? await resultOf(s) : null;
-  if (result) forget(s, "r");
+  if (result) forget(s, "r", "key");
   const step = { n, of: 3, waitingFor: n < 3 ? uncommitted : unrevealed };
   const members = s.members.map((m) => m.name);
   return { next, result, step, members, notes: notesOf(s, chat), job: s.job };
@@ -338,17 +338,27 @@ async function commit(s, me, keys) {
   return kept;
 }
 
-// why the other commit: an R for another C (a tab whose late write won) would be called a
-// changed answer
+// why: my saved R means I already posted a K and a C here, so a chat without my K is an older
+// copy; a key made for it would never be posted, or would be a second K, and stall the session
+async function freshKeys(s) {
+  const older = "This chat is older than your own codes; paste the whole chat, up to now.";
+  if (s.store.get(slot(s, "r")) !== null) refuse("old-chat", older);
+  return keep(s, "key", await newKeys(), isKeys);
+}
+
+// why done first: a finished session needs nothing more from me, and a key left over from an
+// older chat must not be taken for mine. why the other commit: an R for another C (a tab whose
+// late write won) would be called a changed answer
 async function nextCode(s, me, done) {
   const mine = (list) => named(list, s.name);
   const late = "The member list of this session is fixed; join the next session.";
   if (s.commits.length && !mine(s.members)) refuse("too-late", late);
+  if (done) return null;
   const keys = saved(s, "key", isKeys);
-  if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? keep(s, "key", await newKeys(), isKeys));
+  if (!mine(s.keys)) return keyCode(s.sid, s.name, keys ?? await freshKeys(s));
   if (keys) return me.ready ? commit(s, me, keys) : null;
   const [c, r] = saved(s, "r", isCodes) ?? [];
-  if (!c) return done ? null : restart("lost", "Your key and answer are not in this browser");
+  if (!c) restart("lost", "Your key and answer are not in this browser");
   if (!mine(s.commits)) return c;
   if (missing(s.commits, s.members).length || mine(s.reveals)) return null;
   const other = "Your commit in this browser is not the one in the chat";

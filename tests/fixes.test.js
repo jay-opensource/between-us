@@ -19,6 +19,40 @@ async function everyone(group, ready = false) {
   return outs;
 }
 
+test("after ana commits, an older chat is refused with her store unchanged", async () => {
+  const group = makeGroup(["ana", "ben", "cy"], ["10", "20", "30"]);
+  await start(group, "rent", "T", { min: 0, max: 100 });
+  const older = group.chat;
+  for (let i = 0; i < 2; i++) for (const p of group.people) await turn(group, p);
+  const [ana] = group.people;
+  const before = ana.store.keys();
+  const out = await advance(older, { ...ana, ready: false }, ana.store);
+  assert.deepEqual(out.refusal, OLD_CHAT);
+  assert.equal(out.next, null);
+  assert.deepEqual(ana.store.keys(), before);
+  for (const out of (await playOut(group)).values()) {
+    assert.equal(out.result?.total, 60n, JSON.stringify(out.refusal));
+  }
+});
+
+test("a key made on an older chat after a result is forgotten when the result shows again",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy"], ["10", "20", "30"]);
+    await start(group, "rent", "T", { min: 0, max: 100 });
+    const older = group.chat;
+    await playOut(group);
+    const [ana] = group.people;
+    await advance(older, { ...ana, ready: false }, ana.store);
+    post(group, "ben", (await startCode("rent", "ben", "T", { min: 0, max: 100 })).next);
+    const sid = (await readChat(group.chat)).codes.at(-1).sid;
+    const [again] = await everyone(group, true);
+    assert.equal(again.result?.total, 60n, JSON.stringify(again.refusal));
+    assert.deepEqual(ana.store.keys(), []);
+    for (const out of await everyone(group)) {
+      assert.ok(out.next?.startsWith(`BU1.${sid}.`), show(out));
+    }
+  });
+
 test("a stray saved slot does not keep me in an old session, and Leave is not needed",
   async () => {
     const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
