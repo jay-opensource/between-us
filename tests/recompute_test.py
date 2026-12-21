@@ -127,7 +127,8 @@ def require(ok, check, who, detail=""):
 # ---- reading the chat with a pattern of its own ----
 SID = r"[a-z0-9-]{1,20}-[A-Za-z0-9]{4}"
 CODE = re.compile(
-    rf"BU1\.({SID})\.([^.\s:]{{1,20}})\.([SKCR])((?:\.[A-Za-z0-9+/-]+){{0,4}})\.([A-Za-z0-9+/]{{6}})"
+    rf"BU1\.({SID})\.([^.\s:]{{1,20}})\.([SKCR])"
+    r"((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})"
 )
 
 
@@ -193,7 +194,8 @@ def masks_of(key, context, size):
     out = []
     for i in range(size):
         data = json.dumps([*context, str(i)], ensure_ascii=False, separators=(",", ":"))
-        out.append(int.from_bytes(hmac.new(key, data.encode("utf-8"), "sha256").digest()[:8], "big"))
+        mac = hmac.new(key, data.encode("utf-8"), "sha256").digest()
+        out.append(int.from_bytes(mac[:8], "big"))
     return out
 
 
@@ -259,7 +261,8 @@ def check_result(session, vectors, texts):
 def recompute(session):
     codes = read_chat(session["chat"])
     sid = session["sid"]
-    require(all(c["sid"] == sid for c in codes), "session id", "chat", "a code from another session")
+    require(all(c["sid"] == sid for c in codes), "session id", "chat",
+            "a code from another session")
     by = {kind: one_each(codes, kind) for kind in "SKCR"}
     require(all(by.values()) and len(by["S"]) == 1, "codes", "chat", "a kind is missing or doubled")
     check_job(session, next(iter(by["S"].values())))
@@ -284,20 +287,24 @@ class Rfc7748(unittest.TestCase):
     def test_5_2_vector_1(self):
         out = x25519(h("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"),
                      h("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"))
-        self.assertEqual(out.hex(), "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
+        self.assertEqual(out.hex(),
+                         "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
 
     def test_5_2_vector_2_with_the_top_bit_of_u_set(self):
         out = x25519(h("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d"),
                      h("e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493"))
-        self.assertEqual(out.hex(), "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957")
+        self.assertEqual(out.hex(),
+                         "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957")
 
     def test_6_1_diffie_hellman(self):
         a = h("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
         b = h("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
         base = bytes([9]) + bytes(31)
         pub_a, pub_b = x25519(a, base), x25519(b, base)
-        self.assertEqual(pub_a.hex(), "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
-        self.assertEqual(pub_b.hex(), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
+        self.assertEqual(pub_a.hex(),
+                         "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+        self.assertEqual(pub_b.hex(),
+                         "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
         shared = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
         self.assertEqual(x25519(a, pub_b).hex(), shared)
         self.assertEqual(x25519(b, pub_a).hex(), shared)
