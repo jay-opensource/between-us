@@ -290,6 +290,7 @@ const LABELS = [
   ["labels that are not text", '[{"x":1},{"y":2}]'],
   ["a number label", '["yes",1]'],
   ["labels alike but for a hidden character", '["yes","yes\u200b"]'],
+  ["a label that shows its text reversed", '["no","\u202eon","yes"]'],
 ];
 
 test("a start code whose labels are not valid is refused, naming its poster", async () => {
@@ -299,5 +300,110 @@ test("a start code whose labels are not valid is refused, naming its poster", as
     const out = await advance(chat, { name: "ana", answer: 0, ready: true }, memoryStore());
     assert.equal(out.refusal?.code, "bad-start", what);
     refusedNaming([out], "bad-start", "eve");
+  }
+});
+
+// one character inside the fields of dee's code of `kind` is changed in the chat, as a judge
+// editing the chat box would; gives back her intact code, so she can post it again
+async function editDee(group, kind) {
+  const { codes } = await readChat(group.chat);
+  const code = codes.find((c) => c.kind === kind && c.name === "dee").text;
+  const at = code.indexOf(`.${kind}.`) + 5;
+  const edited = code.slice(0, at) + (code[at] === "Q" ? "R" : "Q") + code.slice(at + 1);
+  group.chat = group.chat.replace(code, edited);
+  return code;
+}
+
+const EDITS = [
+  ["her R after the result", "R", (group) => playOut(group)],
+  ["her K after the commits", "K", async (group) => [await round(group), await round(group)]],
+  ["her C before the reveals", "C", async (group) => [await round(group), await round(group)]],
+];
+
+test("one character of dee's code edited in the chat: the others are refused, naming her",
+  async () => {
+  for (const [what, kind, play] of EDITS) {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    await play(group);
+    await editDee(group, kind);
+    const outs = await everyone(group);
+    refusedNaming(outs.slice(0, 3), "edited", "dee");
+    assert.match(outs[0].refusal.text, /in this session is damaged or was changed/, what);
+  }
+});
+
+test("dee's C damaged: her own page gives it again, and once she posts it all finish", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  await round(group);
+  await round(group);
+  const intact = await editDee(group, "C");
+  const outs = await everyone(group);
+  refusedNaming(outs.slice(0, 3), "edited", "dee");
+  assert.equal(outs[3].next, intact, JSON.stringify(outs[3].refusal));
+  assert.ok(outs[3].notes.some((note) => /\bdee\b.*damaged/.test(note)), outs[3].notes.join(" | "));
+  post(group, "dee", outs[3].next);
+  for (const out of (await playOut(group)).values()) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+  }
+});
+
+test("a damaged K and C under a name with no intact code: notes only, result right", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  const sid = (await parse(group.chat)).sid;
+  await round(group);
+  for (const kind of ["K", "C"]) {
+    const junk = await makeCode(sid, "zed", kind, [b64(Buffer.alloc(16, 5))]);
+    post(group, "eve", junk.slice(0, -1) + (junk.endsWith("Q") ? "R" : "Q"));
+  }
+  for (const out of (await playOut(group)).values()) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+    assert.ok(out.notes.some((note) => /\bzed\b/.test(note)), out.notes.join(" | "));
+  }
+});
+
+test("dee's K gone after the commits: member-list, without blaming the first committer",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    await round(group);
+    await round(group);
+    const { codes } = await readChat(group.chat);
+    group.chat = group.chat.replace(codes.find((c) => c.kind === "K" && c.name === "dee").text, "");
+    const text = "The keys in the chat do not match the member list in ana's commit: a key code " +
+      "is missing or changed, or ana committed to another list; start a new session.";
+    for (const out of await everyone(group)) {
+      assert.deepEqual(out.refusal, { code: "member-list", text });
+    }
+  });
+
+test("a damaged copy beside the intact code, or with a hidden name: notes only, result right",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+    await start(group, "pay", "T", { min: 0, max: 100 });
+    const sid = (await parse(group.chat)).sid;
+    const fake = await keyCode(sid, "ana\uFE0F", await newKeys());
+    post(group, "eve", fake.slice(0, -1) + (fake.endsWith("Q") ? "R" : "Q"));
+    await round(group);
+    await round(group);
+    post(group, "dee", await editDee(group, "C"));
+    for (const out of (await playOut(group)).values()) {
+      assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+      assert.ok(out.notes.some((note) => /\bdee\b.*damaged/.test(note)), out.notes.join(" | "));
+      assert.ok(out.notes.some((note) => note.includes("ana<U+FE0F>")), out.notes.join(" | "));
+    }
+  });
+
+test("a damaged code from an older session is a note, and the new session finishes", async () => {
+  const group = makeGroup(["ana", "ben", "cy", "dee"], [10, 20, 30, 40]);
+  await start(group, "first", "T", { min: 0, max: 100 });
+  await playOut(group);
+  await editDee(group, "R");
+  await start(group, "again", "T", { min: 0, max: 100 });
+  for (const out of (await playOut(group)).values()) {
+    assert.equal(out.result?.total, 100n, JSON.stringify(out.refusal));
+    assert.ok(out.notes.some((note) => /\bdee\b.*damaged/.test(note)), out.notes.join(" | "));
   }
 });

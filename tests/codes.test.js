@@ -126,7 +126,8 @@ test("a code followed by a word with no space is read, and the word is left out"
     const text = await makeCode(sid, name, kind, fields);
     for (const tail of tails) {
       const read = await readChat(`${name}: ${text}${tail}`);
-      assert.deepEqual(read, { codes: [{ text, sid, name, kind, fields }], notes: [] }, tail);
+      assert.deepEqual(read, { codes: [{ text, sid, name, kind, fields }], notes: [], damaged: [] },
+        tail);
     }
   }
 });
@@ -180,7 +181,7 @@ test("a code whose name holds a hidden character is left out, with a note showin
 test("empty text, text without codes and codes of unknown kinds give nothing", async () => {
   const unknownKind = (await keyOf("ana", 1)).replace(".K.", ".X.");
   for (const chat of ["", "hello\nBU1 is a prefix. BU1.x.y", "BU1..ana.K.abcdef", unknownKind]) {
-    assert.deepEqual(await readChat(chat), { codes: [], notes: [] });
+    assert.deepEqual(await readChat(chat), { codes: [], notes: [], damaged: [] });
   }
 });
 
