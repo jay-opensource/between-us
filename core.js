@@ -456,8 +456,8 @@ function missing(codes, members) {
   return absent.map((member) => member.name);
 }
 
-// why: the first C fixes the member list, so step 1 (keys) lasts until then; step 2 collects
-// the commits and step 3 the reveals
+// why the first C ends step 1: until then a newcomer can still post a K and join, as nothing
+// fixes the member list sooner (see readSession)
 function stepOf(session, uncommitted) {
   if (!session.commits.length) return 1;
   return uncommitted.length ? 2 : 3;
@@ -647,7 +647,7 @@ async function summary(session, sum) {
   if (!fits) refuse("bad-result", "This result is impossible, so someone gave a false answer.");
   const fingerprint = await fingerprintOf(session);
   const average = labels ? null : averageOf(sum[0], people);
-  // why (n + 1) / 2: the band of the middle person, or of the lower middle in an even group
+  // why (people + 1) / 2: the band of the middle person, or of the lower middle in an even group
   const middle = (people + 1n) / 2n;
   const medianBand = kind === "B" ? labels.find((_, i) => upTo(i) >= middle) : null;
   const counts = labels ? sum.map(Number) : null;
