@@ -52,12 +52,21 @@ function dumpDom(file, budget = 10000) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// why a try: on Windows, reading the file while Chrome still writes it fails with EBUSY
+function readSoft(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
 // why the file: with --remote-debugging-port=0 Chrome picks a free port and writes it, with the
 // browser's WebSocket path, into DevToolsActivePort in the profile folder
 async function socketUrl(profile) {
   const file = path.join(profile, "DevToolsActivePort");
   for (let i = 0; i < 200; i++) {
-    const [port, socketPath] = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
+    const [port, socketPath] = readSoft(file).split("\n");
     if (socketPath) return `ws://127.0.0.1:${port}${socketPath}`;
     await sleep(100);
   }
@@ -123,33 +132,45 @@ async function attach(page, url) {
   await until(page, "document.body?.dataset.ready === 'yes'", 10000);
 }
 
-// Opens the file in headless Chrome with a fresh profile folder and waits for the page to set
-// data-ready. Returns { run, until, call, problems, close }; close removes the folder by its
-// exact path.
-async function openPage(file) {
-  const browser = findBrowser();
-  if (!browser) throw new Error(SKIP);
+// Starts headless Chrome with a fresh profile folder; stop() ends it and removes the folder by
+// its exact path
+function launch(browser) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bu-cdp-"));
   const chrome = spawn(browser, ["--headless=new", "--disable-gpu", "--no-first-run",
     "--no-default-browser-check", `--user-data-dir=${profile}`, "--remote-debugging-port=0"]);
   const exited = new Promise((done) => chrome.on("exit", done));
+  const stop = async () => {
+    chrome.kill();
+    await exited;
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  };
+  return { profile, stop };
+}
+
+async function connect(profile, url) {
   const socket = new WebSocket(await socketUrl(profile));
   await new Promise((done) => socket.addEventListener("open", done));
   const page = { socket, waiting: new Map(), count: 0, problems: [], sessionId: undefined };
   socket.addEventListener("message", (event) => heard(page, JSON.parse(event.data)));
-  // why no await on Browser.close: Chrome may exit before it replies
-  const close = async () => {
-    call(page, "Browser.close", {}).catch(() => {});
-    const timer = setTimeout(() => chrome.kill(), 5000);
-    await exited;
-    clearTimeout(timer);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  };
-  await attach(page, pathToFileURL(file).href).catch(async (error) => {
-    await close();
+  await attach(page, url);
+  return page;
+}
+
+// Opens the file in headless Chrome and waits for the page to set data-ready. Returns
+// { run, until, call, problems, close }.
+async function openPage(file) {
+  const browser = findBrowser();
+  if (!browser) throw new Error(SKIP);
+  const { profile, stop } = launch(browser);
+  const page = await connect(profile, pathToFileURL(file).href).catch(async (error) => {
+    await stop();
     throw error;
   });
-  return { page, close, problems: page.problems, run: (expression) => run(page, expression),
+  const close = () => {
+    page.socket.close();
+    return stop();
+  };
+  return { close, problems: page.problems, run: (expression) => run(page, expression),
     until: (expression, ms) => until(page, expression, ms),
     call: (method, params) => call(page, method, params, page.sessionId) };
 }

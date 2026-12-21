@@ -19,6 +19,7 @@ const DEMO_JOBS = [
 const AGAIN_JOB = { ...DEMO_JOBS[0], word: "pay-again" };
 const COPY_JOB = { ...DEMO_JOBS[0], word: "copy-key" };
 const DEMO_BUTTONS = ["play", "tamper-answer", "tamper-key", "next-all"];
+const OUTCOME_LISTS = ["answer-outcome", "key-outcome", "edit-outcome"];
 const POST_MS = 250;
 const JOB_MS = 800;
 const group = { people: [], posts: 0, records: [] };
@@ -123,7 +124,7 @@ async function playAll() {
   for (const person of group.people) person.store = demoStore();
   Object.assign(group, { posts: 0, records: [] });
   $("demo-chat").value = "";
-  $("after").hidden = true;
+  for (const id of ["after", ...OUTCOME_LISTS]) $(id).hidden = true;
   for (const [i, job] of DEMO_JOBS.entries()) group.records.push(await playJob(job, i + 1));
   setLine($("demo-now"), "Done: three jobs in one chat. Below, what the chat saw and what " +
     "each person learned.");
@@ -275,6 +276,7 @@ async function copyKey() {
 }
 
 async function nextForAll() {
+  setLine($("demo-now"), "Each person pressed Next on the shared chat as it is now.");
   for (const person of group.people) await pressFor(person, {});
   showOutcomes($("edit-outcome"));
 }
