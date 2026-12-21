@@ -293,10 +293,22 @@ summary {
   font: var(--section);
   display: flex;
   align-items: center;
+  gap: var(--s1);
   min-height: var(--tap);
   cursor: pointer;
 }
 
+/* the open and shut mark is the masks' own + and − */
+summary::before {
+  content: "+";
+  flex: none;
+  width: 1ch;
+  color: var(--action);
+}
+
+details[open] > summary::before {
+  content: "−";
+}
 
 details.panel p {
   margin-top: var(--s2);
