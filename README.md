@@ -229,7 +229,7 @@ python -m unittest discover -s tests -p "*_test.py"
 - **Plain codes.** Dot-joined fields, base64 without padding, decimal masked values. An earlier plan with base32 and length prefixes needed more code.
 - **An edited code is refused, naming its poster.** Left as a note, it led to a refusal that blamed the wrong person. It is refused only once the session is past that step, so a junk line posted early never blocks a session.
 - **No packages, classic scripts, no build step.** A module script does not run from a double-clicked file, so every script is classic, and `core.js` ends with one guarded `module.exports` line for Node. The page uses Web Crypto and system fonts, the tests Node's built-ins, and the outside check Python's standard library.
-- **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine. CI fails if no browser is there, so the browser tests cannot skip in silence.
+- **An outside check that does not trust `core.js`.** The Python recompute shares no code with the engine, and CI rebuilds its saved sessions from the current `core.js` before running it, so any change the Python maths disagrees with fails. CI fails if no browser is there, so the browser tests cannot skip in silence.
 - **No rerun code.** An earlier design had a code to rerun a session without someone who did not reveal. An attack on the design broke its guard, so it was cut. Instead, the group leaves the session and starts a new one without that person.
 
 ## Limits
