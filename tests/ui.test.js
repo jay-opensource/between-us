@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const { advance } = require("../core.js");
 const { memoryStore, makeGroup, start, turn, playOut } = require("./test_group.js");
 const ui = require("../ui.js");
@@ -32,12 +33,13 @@ async function finished(job, options, answers) {
   return (await playOut(group)).get("ana").result;
 }
 
-test("the step line says the step and who it waits for", () => {
+test("the step line says what each step waits for", () => {
+  const who = ["ana", "ben", "cy"];
   const cases = [
-    [{ n: 1, of: 3, waitingFor: [] }, null, "Step 1 of 3: waiting for keys"],
-    [{ n: 1, of: 3, waitingFor: ["ana", "ben", "cy"] }, null, "Step 1 of 3: waiting for ana, ben, cy"],
-    [{ n: 2, of: 3, waitingFor: ["ana", "ben"] }, null, "Step 2 of 3: waiting for ana, ben"],
-    [{ n: 3, of: 3, waitingFor: ["cy"] }, null, "Step 3 of 3: waiting for cy"],
+    [{ n: 1, of: 3, waitingFor: [] }, null, "Step 1 of 3: no keys yet"],
+    [{ n: 1, of: 3, waitingFor: who }, null, "Step 1 of 3: keys so far from ana, ben, cy"],
+    [{ n: 2, of: 3, waitingFor: ["ana", "ben"] }, null, "Step 2 of 3: waiting for commits from ana, ben"],
+    [{ n: 3, of: 3, waitingFor: ["cy"] }, null, "Step 3 of 3: waiting for reveals from cy"],
     [{ n: 3, of: 3, waitingFor: [] }, { fingerprint: "x" }, "Step 3 of 3: done"],
   ];
   for (const [step, result, line] of cases) assert.equal(ui.stepLine(step, result), line);
@@ -189,6 +191,187 @@ test("an option label and a refusal holding HTML go into the page as text", () =
 test("ui.js has no way to put HTML into the page", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "ui.js"), "utf8");
   const sinks = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|srcdoc|eval\(/;
+  assert.doesNotMatch(source, /setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment/);
   assert.doesNotMatch(source, sinks);
-  assert.doesNotMatch(source, /createContextualFragment|new Function|\balert\(|confirm\(|prompt\(/);
+  assert.doesNotMatch(source, /new Function|\balert\(|confirm\(|prompt\(/);
+});
+
+const SHOWN = { chat: "c1", name: "ana" };
+
+test("ready is true only when the tick is on and the chat and name are the ones shown", () => {
+  const ready = (tick, chat, name, shown) => ui.tickView(tick, chat, name, shown).checked;
+  assert.equal(ready(true, "c1", "ana", SHOWN), true);
+  assert.equal(ready(false, "c1", "ana", SHOWN), false);
+  assert.equal(ready(true, "c2", "ana", SHOWN), false);
+  assert.equal(ready(true, "c1", "ana2", SHOWN), false);
+  assert.equal(ready(true, "c1", "ana", null), false);
+});
+
+test("the tick is disabled, with a line to press Next, until the list was shown for this chat", () => {
+  const need = "Press Next to see the member list for this chat.";
+  assert.deepEqual(ui.tickView(true, "c1", "ana", null), { checked: false, disabled: true, hint: need });
+  assert.equal(ui.tickView(false, "c2", "ana", SHOWN).disabled, true);
+  const ok = ui.tickView(false, "c1", "ana", SHOWN);
+  assert.equal(ok.disabled, false);
+  assert.match(ok.hint, /^Tick it after each paste and Next/);
+});
+
+test("the me object takes ready from the tick and leave from the press", () => {
+  const base = { name: "ana", answer: "5", tick: true, chat: "c1", shown: SHOWN, leave: false };
+  assert.deepEqual(ui.meOf(base), { name: "ana", answer: "5", ready: true, leave: false });
+  assert.equal(ui.meOf({ ...base, tick: false }).ready, false);
+  assert.equal(ui.meOf({ ...base, chat: "c2" }).ready, false);
+  assert.deepEqual(ui.meOf({ ...base, leave: true }), { name: "ana", answer: "5", ready: false, leave: true });
+});
+
+test("the line after Leave says so unless it was refused", () => {
+  const left = "You left this session.";
+  assert.equal(ui.leaveLine(true, { notes: [], step: null }), left);
+  assert.equal(ui.leaveLine(true, { refusal: { text: "x" } }), "");
+  assert.equal(ui.leaveLine(false, { notes: [] }), "");
+});
+
+test("at most 20 notes are shown, then one line with the rest", () => {
+  const notes = Array.from({ length: 30000 }, (_, i) => `note ${i}`);
+  const shown = ui.capNotes(notes);
+  assert.equal(shown.length, 21);
+  assert.deepEqual(shown.slice(19), ["note 19", "…and 29980 more notes."]);
+  assert.equal(ui.capNotes(notes.slice(0, 20)).length, 20);
+  assert.deepEqual(ui.capNotes(notes.slice(0, 21)).slice(20), ["…and 1 more notes."]);
+});
+
+// ui.js run as a browser would, in a vm with a fake document: advance is a stub that records
+// what the page sends it, so the page's own wiring is tested, not only its pure parts.
+function fakeNode() {
+  const node = { value: "", checked: false, hidden: false, disabled: false, textContent: "" };
+  const found = {};
+  const heard = {};
+  Object.assign(node, { heard, dataset: {}, children: [] });
+  node.addEventListener = (type, fn) => (heard[type] ??= []).push(fn);
+  node.replaceChildren = (...items) => void (node.children = items);
+  node.append = (...items) => node.children.push(...items);
+  node.querySelector = (selector) => (found[selector] ??= fakeNode());
+  return node;
+}
+
+async function loadPage(reply) {
+  const nodes = new Map();
+  const body = fakeNode();
+  const byId = (id) => nodes.get(id) ?? nodes.set(id, fakeNode()).get(id);
+  const document = { body, getElementById: byId, createElement: fakeNode, querySelector: () => null };
+  const calls = [];
+  const advance = async (chat, me) => (calls.push({ chat, me }), reply());
+  const localStorage = fakeStorage();
+  localStorage.clear = () => localStorage.map.clear();
+  const context = { document, localStorage, navigator: {}, crypto: globalThis.crypto, advance };
+  Object.assign(context, { startCode: async () => ({}), setTimeout, clearTimeout, Date });
+  vm.runInContext("", vm.createContext(context));
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "ui.js"), "utf8"), context);
+  while (body.dataset.ready !== "yes") await new Promise((done) => setImmediate(done));
+  const press = (id) => nodes.get(id).heard.click[0]();
+  const type = (id, value) => {
+    byId(id).value = value;
+    for (const fn of byId(id).heard.input ?? []) fn();
+  };
+  return { byId, press, type, calls, localStorage, node: byId };
+}
+
+const listReply = () => ({ step: { n: 1, of: 3, waitingFor: ["ana"] }, members: ["ana", "ben"],
+  notes: [], job: { kind: "T", min: 0n, max: 9n }, next: null, result: null, refusal: null });
+
+test("the page sends ready only for the chat and name whose list it showed", async () => {
+  const page = await loadPage(listReply);
+  page.type("chat", "c1");
+  page.type("name", "ana");
+  page.byId("ready").checked = true;
+  await page.press("next");
+  assert.equal(page.calls[0].me.ready, false, "no list was shown yet");
+  assert.equal(page.byId("ready").disabled, false);
+  page.byId("ready").checked = true;
+  await page.press("next");
+  assert.equal(page.calls[1].me.ready, true);
+  page.byId("ready").checked = false;
+  await page.press("next");
+  assert.equal(page.calls[2].me.ready, false, "the tick was off");
+  page.byId("ready").checked = true;
+  page.byId("chat").value = "c2";
+  await page.press("next");
+  assert.equal(page.calls[3].me.ready, false, "the chat changed without an input event");
+  assert.equal(page.byId("ready").checked, false, "a tick that did not count is cleared");
+});
+
+test("pasting a new chat or typing another name unticks and disables the tick", async () => {
+  for (const id of ["chat", "name"]) {
+    const page = await loadPage(listReply);
+    page.type("chat", "c1");
+    page.type("name", "ana");
+    await page.press("next");
+    page.byId("ready").checked = true;
+    page.type(id, "other");
+    assert.equal(page.byId("ready").checked, false, id);
+    assert.equal(page.byId("ready").disabled, true, id);
+    assert.match(page.byId("tick-hint").textContent, /^Press Next to see the member list/);
+  }
+});
+
+test("Leave sends leave true and ready false even with the tick on", async () => {
+  const page = await loadPage(listReply);
+  page.type("chat", "c1");
+  page.type("name", "ana");
+  await page.press("next");
+  page.byId("ready").checked = true;
+  await page.press("leave");
+  assert.equal(page.calls[1].me.leave, true);
+  assert.equal(page.calls[1].me.ready, false);
+  assert.equal(page.calls[0].me.leave, false);
+  assert.equal(page.byId("ready").checked, false, "the new session's list is ticked on its own");
+});
+
+test("after Leave with no new session the page says so and clears the old code and result", async () => {
+  const left = { step: null, members: [], notes: ["You left this session."], next: null,
+    result: null };
+  const again = await loadPage(() => left);
+  again.byId("answer-part").hidden = false;
+  again.byId("next-code").hidden = false;
+  again.byId("result").hidden = false;
+  await again.press("leave");
+  assert.equal(again.byId("todo").textContent, "You left this session.");
+  assert.equal(again.byId("next-code").hidden, true);
+  assert.equal(again.byId("result").hidden, true);
+  assert.equal(again.byId("answer-part").hidden, true);
+  assert.equal(again.byId("step").hidden, true);
+});
+
+test("a refused Leave does not say the person left", async () => {
+  const refused = () => ({ refusal: { code: "x", text: "no" }, notes: [], step: null });
+  const page = await loadPage(refused);
+  await page.press("leave");
+  assert.equal(page.byId("todo").textContent, "");
+  assert.equal(page.byId("refusal").textContent, "Refused: no");
+});
+
+test("a huge pile of notes shows 20 and one line with the rest", async () => {
+  const notes = Array.from({ length: 30000 }, (_, i) => `n${i}`);
+  const page = await loadPage(() => ({ ...listReply(), notes }));
+  await page.press("next");
+  const lines = page.byId("notes").children.map((node) => node.textContent);
+  assert.equal(lines.length, 21);
+  assert.equal(lines[20], "…and 29980 more notes.");
+});
+
+test("Forget needs two presses, deletes only bu: keys and hides what it deleted", async () => {
+  const page = await loadPage(listReply);
+  const keep = ["theme", "lang"];
+  for (const key of ["bu:a:ana:key", "bu:a:ana:r", ...keep]) page.localStorage.setItem(key, "v");
+  await page.press("next");
+  page.byId("outcome").hidden = false;
+  page.press("forget");
+  assert.equal(page.byId("forget").textContent, "Press again to forget every saved key and answer in this browser");
+  assert.equal(page.localStorage.length, 4, "the first press deletes nothing");
+  page.press("forget");
+  assert.deepEqual([...page.localStorage.map.keys()].sort(), keep.sort());
+  assert.equal(page.byId("forget").textContent, "Forget everything");
+  assert.equal(page.byId("forgotten").textContent, "Deleted 2 saved items from this browser.");
+  assert.equal(page.byId("outcome").hidden, true);
+  assert.equal(page.byId("answer-part").hidden, true);
 });
