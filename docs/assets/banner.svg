@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title desc">
+  <title id="title">Between Us</title>
+  <desc id="desc">Between Us: find out what your group earns, thinks or votes, without anyone seeing anyone else's answer. Four people, ana, ben, cy and dee, over a faint pattern of plus and minus masks.</desc>
+  <defs>
+    <pattern id="masks" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M12 6v12M6 12h12" stroke="#0B6B5D" stroke-width="2" stroke-linecap="round"/>
+      <path d="M30 36h12" stroke="#0B6B5D" stroke-width="2" stroke-linecap="round"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F3EFE8" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#F3EFE8" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#F3EFE8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="340" rx="18" fill="#F3EFE8"/>
+  <rect width="1280" height="340" rx="18" fill="url(#masks)" opacity="0.16"/>
+  <rect x="140" y="40" width="1000" height="260" fill="url(#fade)"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" text-anchor="middle">
+    <text x="640" y="140" font-size="88" font-weight="800" fill="#1E1C1A">Between Us</text>
+    <text x="640" y="192" font-size="25" fill="#5A544D">Find out what your group earns, thinks or votes,</text>
+    <text x="640" y="224" font-size="25" fill="#5A544D">without anyone seeing anyone else's answer.</text>
+    <g font-size="20" font-weight="600" text-anchor="start">
+      <circle cx="414" cy="272" r="8" fill="#B23A1E"/>
+      <text x="430" y="279" fill="#B23A1E">ana</text>
+      <circle cx="504" cy="272" r="8" fill="#8A5A00"/>
+      <text x="520" y="279" fill="#8A5A00">ben</text>
+      <circle cx="594" cy="272" r="8" fill="#1F5F9E"/>
+      <text x="610" y="279" fill="#1F5F9E">cy</text>
+      <circle cx="668" cy="272" r="8" fill="#8C2F6E"/>
+      <text x="684" y="279" fill="#8C2F6E">dee</text>
+    </g>
+    <rect x="752" y="254" width="122" height="36" rx="8" fill="none" stroke="#0B6B5D" stroke-width="2" transform="rotate(-2 813 272)"/>
+    <text x="813" y="279" font-size="18" font-weight="700" fill="#0B6B5D" transform="rotate(-2 813 272)">one sum</text>
+  </g>
+</svg>
