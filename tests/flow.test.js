@@ -255,7 +255,7 @@ test("nothing raw escapes advance: an unexpected error is one plain refusal", as
   const me = { name: "ana", answer: 1, ready: true };
   const out = await advance(group.chat, me, broken);
   refused(out, "broken");
-  const keys = ["next", "result", "step", "members", "refusal", "notes", "job"];
+  const keys = ["next", "result", "step", "members", "refusal", "notes", "job", "committed"];
   assert.deepEqual(Object.keys(out), keys);
 });
 
@@ -448,7 +448,7 @@ test("leaving with no newer start code gives no code, keeps nothing and says wha
     const note = "You left this session. When someone posts a new start code, paste the chat " +
       "and press Next.";
     const left = { next: null, result: null, step: null, members: [], refusal: null,
-      notes: [note], job: null };
+      notes: [note], job: null, committed: false };
     for (const posted of [false, true]) {
       const group = makeGroup(["ana", "ben", "cy"], [1, 2, 3]);
       await start(group, "pay", "T", { min: 0, max: 9 });

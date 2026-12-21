@@ -477,10 +477,11 @@ async function walk(chatText, me, store) {
   const next = await nextCode(session, me, done);
   const result = done ? await resultOf(session) : null;
   if (result) finish(session);
-  const waitingFor = stepNumber < 3 ? uncommitted : unrevealed;
-  const step = { n: stepNumber, of: 3, waitingFor };
+  const step = { n: stepNumber, of: 3, waitingFor: stepNumber < 3 ? uncommitted : unrevealed };
   const members = session.members.map((member) => member.name);
-  return { next, result, step, members, notes: notesOf(session, chat), job: session.job };
+  const committed = hasSlot(session, "r") || Boolean(mineIn(session.commits, session));
+  return { next, result, step, members, notes: notesOf(session, chat), job: session.job,
+    committed };
 }
 
 // why any digits: the answer is never written into a code, so "05" can mean 5
@@ -662,7 +663,7 @@ const refused = ({ code, text }) => ({ refusal: text ? { code, text } : BROKEN }
 async function safely(work) {
   const outcome = await work.catch(refused);
   const empty = { next: null, result: null, step: null, members: [], refusal: null, notes: [],
-    job: null };
+    job: null, committed: false };
   return { ...empty, ...outcome };
 }
 const advance = (chatText, me, store) => safely(walk(chatText, me, store));

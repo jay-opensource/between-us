@@ -441,3 +441,22 @@ test("the option limit counts what people see, however the text is spelled", asy
     assert.deepEqual(out.refusal, { code: "bad-start", text }, `${[...label].length} code points`);
   }
 });
+
+test("advance says my answer is fixed once my C is saved or posted, not when refused or left",
+  async () => {
+    const group = makeGroup(["ana", "ben", "cy"], ["100", "20", "30"]);
+    await start(group, "lock", "T", { min: 0, max: 1000 });
+    for (const p of group.people) await turn(group, p);
+    const [ana, ben] = group.people;
+    assert.equal((await advance(group.chat, { ...ana, ready: false }, ana.store)).committed, false);
+    const made = await advance(group.chat, ana, ana.store);
+    assert.equal(made.committed, true, "saved here, not yet posted");
+    const again = await advance(group.chat, { ...ana, answer: "900" }, ana.store);
+    assert.deepEqual([again.next, again.committed], [made.next, true]);
+    post(group, "ana", made.next);
+    assert.equal((await advance(group.chat, ana, ana.store)).committed, true, "posted");
+    assert.equal((await advance(group.chat, { ...ben, ready: false }, ben.store)).committed, false);
+    assert.equal((await advance("", ana, ana.store)).committed, false, "refused");
+    const left = await advance(group.chat, { ...ana, leave: true }, ana.store);
+    assert.equal(left.committed, false, "left");
+  });
