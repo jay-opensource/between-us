@@ -4,9 +4,138 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Between Us</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<main>
+<header>
 <h1>Between Us</h1>
+<p>A group finds its total, its spread over bands, or the result of a secret vote, and nobody
+sees anyone else's answer. The codes travel through the group chat.</p>
+</header>
+<p id="no-keys" class="refused" role="alert" hidden></p>
+
+<section class="panel" aria-label="Your name">
+<label for="name">Your name</label>
+<input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
+  aria-describedby="name-hint">
+<p id="name-hint" class="hint">1 to 20 letters, digits or dashes, the same all through the
+session.</p>
+</section>
+
+<section class="panel" aria-labelledby="start-title">
+<h2 id="start-title">Start a session</h2>
+<p class="hint">Only the person who starts the session does this.</p>
+<label for="word">Session word</label>
+<input id="word" autocomplete="off" autocapitalize="off" spellcheck="false"
+  aria-describedby="word-hint">
+<p id="word-hint" class="hint">1 to 20 small letters, digits or dashes, for example
+team-pay.</p>
+<label for="job">Job</label>
+<select id="job">
+<option value="T">Total</option>
+<option value="P">Poll</option>
+<option value="B">Spread over bands</option>
+</select>
+<div id="range" class="pair">
+<div class="field">
+<label for="min">Minimum</label>
+<input id="min" inputmode="numeric" autocomplete="off">
+</div>
+<div class="field">
+<label for="max">Maximum</label>
+<input id="max" inputmode="numeric" autocomplete="off">
+</div>
+</div>
+<div id="labels" class="field" hidden>
+<label for="options">Options, one per line</label>
+<textarea id="options" rows="4" spellcheck="false"></textarea>
+</div>
+<button id="make" type="button">Make start code</button>
+<p id="start-refusal" class="refused" role="alert" hidden></p>
+<div id="start-code" class="code-box" hidden>
+<p class="code" data-code></p>
+<div class="row">
+<button type="button" class="second" data-copy>Copy</button>
+<button type="button" class="second" data-share hidden>Share</button>
+</div>
+<p data-said role="status" hidden></p>
+<p>Post this in the group chat, then paste the chat here and press Next.</p>
+</div>
+</section>
+
+<section class="panel" aria-labelledby="chat-title">
+<h2 id="chat-title">The chat</h2>
+<label for="chat">Paste the whole group chat here</label>
+<textarea id="chat" rows="8" spellcheck="false" autocomplete="off"
+  aria-describedby="chat-hint"></textarea>
+<p id="chat-hint" class="hint">Other messages and old sessions in it do no harm.</p>
+</section>
+
+<section id="answer-part" class="panel" aria-labelledby="answer-title" hidden>
+<h2 id="answer-title">Your answer</h2>
+<div id="total-answer" class="field">
+<label for="answer">Your number</label>
+<input id="answer" inputmode="numeric" autocomplete="off" aria-describedby="answer-range">
+<p id="answer-range" class="hint"></p>
+</div>
+<fieldset id="choice-answer" hidden>
+<legend>Choose one</legend>
+<div id="choices"></div>
+</fieldset>
+<p id="members"></p>
+<p id="small" hidden></p>
+<label class="check"><input id="ready" type="checkbox"> The member list is right</label>
+<p class="hint">Tick it after each paste and Next, so you confirm the list you can see.</p>
+</section>
+
+<button id="next" type="button" class="next">Next</button>
+
+<section id="outcome" class="panel" aria-label="What happens now" hidden>
+<p id="refusal" class="refused" role="alert" hidden></p>
+<div id="next-code" class="code-box" hidden>
+<p class="code" data-code></p>
+<div class="row">
+<button type="button" class="second" data-copy>Copy</button>
+<button type="button" class="second" data-share hidden>Share</button>
+</div>
+<p data-said role="status" hidden></p>
+<p>Post this in the group chat, then paste the chat here again and press Next.</p>
+</div>
+<p id="todo" hidden></p>
+<div id="result" class="result" role="status" hidden>
+<p class="word">Result:</p>
+<ul id="result-lines"></ul>
+<p>Fingerprint: <span id="fingerprint" class="mono"></span></p>
+<p>Everyone should see this same fingerprint: compare it in the chat.</p>
+</div>
+<ul id="notes" class="notes" hidden></ul>
+<div class="row">
+<p id="step" hidden></p>
+<button id="leave" type="button" class="second">Leave this session</button>
+</div>
+<p class="hint">If someone has gone, leave this session and start a new one without them. They
+can already work out the others' total.</p>
+</section>
+
+<section class="panel" aria-label="Forget everything">
+<button id="forget" type="button" class="second">Forget everything</button>
+<p id="forgotten" role="status" hidden></p>
+</section>
+
+<details class="panel">
+<summary>How it works</summary>
+<p>Each person makes a key pair and posts the public half in the chat. Every two people share a
+pair key that nobody else can work out. Each person hides their answer under masks made from
+those pair keys: in each pair one adds the mask and the other subtracts it, so when all the
+hidden answers are added the masks cancel and only the total is left. The commit step fixes
+everyone's hidden answer before anyone shows it, so nobody can change theirs after seeing the
+others. The group chat carries every code, and the page sends nothing anywhere else.</p>
+</details>
+
+<p><a href="tests/selftest.test.html">Self-test: check the key maths in this browser</a></p>
+</main>
 <script src="core.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>

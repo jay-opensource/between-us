@@ -1,5 +1,5 @@
-# The official Sprint line counter, downloaded to run it; it is the organisers' file, not ours
-sprint_count.py
+# made by running the Python check
+__pycache__/
 node_modules/
 .DS_Store
 Thumbs.db

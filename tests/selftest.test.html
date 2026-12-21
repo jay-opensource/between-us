@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Between Us self-test</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+  li { margin: 0.4rem 0; }
+  .ok { color: #0a6b2d; }
+  .failed { color: #b00020; }
+  #verdict { font-weight: bold; font-size: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>Between Us self-test</h1>
+<p>Runs in this browser, with no network. It checks the X25519 maths against RFC 7748, then runs
+a 5-person total through core.js. Open the page and wait for the verdict.</p>
+<p>Verdict: <span id="verdict">running</span></p>
+<ul id="checks"></ul>
+<script src="../core.js"></script>
+<script>
+"use strict";
+(function () {
+  // RFC 7748, https://www.rfc-editor.org/rfc/rfc7748 sections 5.2 and 6.1
+  const V1 = {
+    scalar: "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+    u: "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+    out: "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
+  };
+  const V2 = {
+    scalar: "4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
+    u: "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493",
+    out: "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
+  };
+  const DH = {
+    a: "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+    A: "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+    b: "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+    B: "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+    K: "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+  };
+  const BASE = "09" + "00".repeat(31);
+  const subtle = crypto.subtle;
+  const X = { name: "X25519" };
+  const fromHex = (text) => Uint8Array.from(text.match(/../g), (pair) => parseInt(pair, 16));
+  const toHex = (bytes) =>
+    Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+
+  // why raw Web Crypto: core's key import refuses vector 2's u (top bit set), the RFC value is
+  // only a test of the maths underneath
+  async function x25519(scalar, u) {
+    const pkcs8 = fromHex("302e020100300506032b656e04220420" + scalar);
+    const mine = await subtle.importKey("pkcs8", pkcs8, X, false, ["deriveBits"]);
+    const theirs = await subtle.importKey("raw", fromHex(u), X, true, []);
+    return toHex(await subtle.deriveBits({ name: "X25519", public: theirs }, mine, 256));
+  }
+
+  const same = (got, want) => {
+    if (got !== want) throw new Error(`got ${got}, wanted ${want}`);
+  };
+
+  async function vector(v) {
+    same(await x25519(v.scalar, v.u), v.out);
+  }
+
+  async function diffieHellman() {
+    same(await x25519(DH.a, BASE), DH.A);
+    same(await x25519(DH.b, BASE), DH.B);
+    same(await x25519(DH.a, DH.B), DH.K);
+    same(await x25519(DH.b, DH.A), DH.K);
+  }
+
+  function refusesVector2() {
+    same(canonical(fromHex(V1.u)), true);
+    same(canonical(fromHex(V2.u)), false);
+  }
+
+  const NAMES = ["ana", "ben", "cy", "dee", "eve"];
+  const ANSWERS = ["52000", "61000", "48500", "75250", "59999"];
+  const store = () => {
+    const map = new Map();
+    return {
+      get: (key) => (map.has(key) ? map.get(key) : null),
+      set: (key, value) => void map.set(key, String(value)),
+      del: (key) => void map.delete(key),
+      keys: () => [...map.keys()],
+    };
+  };
+
+  async function round(state) {
+    for (const person of state.people) {
+      const out = await advance(state.chat, person, person.store);
+      if (out.refusal) throw new Error(out.refusal.text);
+      if (out.next) state.chat += `${person.name}: ${out.next}\n`;
+      if (out.result) state.results.set(person.name, out.result);
+    }
+  }
+
+  async function fivePeopleTotal() {
+    const start = await startCode("selftest", NAMES[0], "T", { min: 0, max: 200000 });
+    const person = (name, i) => ({ name, answer: ANSWERS[i], ready: true, store: store() });
+    const people = NAMES.map(person);
+    const state = { chat: `${NAMES[0]}: ${start.next}\n`, people, results: new Map() };
+    for (let i = 0; i < 8 && state.results.size < 5; i++) await round(state);
+    for (const name of NAMES) same(String(state.results.get(name)?.total), "296749");
+  }
+
+  const CHECKS = [
+    ["RFC 7748 5.2 vector 1 on Web Crypto", () => vector(V1)],
+    ["RFC 7748 5.2 vector 2 (u has its top bit set) on Web Crypto", () => vector(V2)],
+    ["RFC 7748 6.1 Diffie-Hellman example on Web Crypto", diffieHellman],
+    ["core.js refuses vector 2's u-coordinate as a public key, and takes vector 1's",
+      refusesVector2],
+    ["a 5-person total through core.js comes to exactly 296749", fivePeopleTotal],
+  ];
+
+  function show(name, error) {
+    const item = document.createElement("li");
+    item.className = error ? "failed" : "ok";
+    item.textContent = `${error ? "failed" : "ok"}: ${name}${error ? ` (${error.message})` : ""}`;
+    document.getElementById("checks").append(item);
+  }
+
+  async function runAll() {
+    const failed = [];
+    for (const [name, check] of CHECKS) {
+      try {
+        await check();
+        show(name, null);
+      } catch (error) {
+        failed.push(name);
+        show(name, error);
+      }
+    }
+    return failed;
+  }
+
+  runAll().then((failed) => {
+    const verdict = failed.length ? `failed: ${failed.join("; ")}` : "ok";
+    document.getElementById("verdict").textContent = verdict;
+  }, (error) => {
+    document.getElementById("verdict").textContent = `failed: ${error.message}`;
+  });
+})();
+</script>
+</body>
+</html>

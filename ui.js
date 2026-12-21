@@ -1,0 +1,274 @@
+"use strict";
+// The real flow for one person: it reads the page, calls core.js and shows what core returns.
+// Everything that comes from the chat or from core (names, labels, notes, refusals, codes) goes
+// into the page as text, with textContent or createElement, never as HTML.
+
+// the first versions with X25519 in Web Crypto, kept here alone so the message has one source
+const BROWSERS = "Chrome 133, Edge 133, Firefox 130 or Safari 17";
+const NO_KEYS = `This browser cannot make the keys Between Us needs; use ${BROWSERS} or newer.`;
+const SMALL_GROUP = "With fewer than 5 people, the total says more about each person.";
+const GIVE = "When the member list shows everyone in the group, give your answer, " +
+  "tick \"The member list is right\" and press Next.";
+const WAIT = "Wait for the others' codes, then paste the chat here again and press Next.";
+const CHOOSE = "Choose one option, then press Next.";
+const FORGET = "Forget everything";
+const AGAIN = "Press again to forget your keys and answers";
+const ARMED_MS = 5000;
+const page = { store: null, job: null, shownJob: "", noKeys: false, armedUntil: 0, timer: 0 };
+
+function stepLine(step, result) {
+  const head = `Step ${step.n} of ${step.of}`;
+  if (step.waitingFor.length) return `${head}: waiting for ${step.waitingFor.join(", ")}`;
+  return result ? `${head}: done` : `${head}: waiting for keys`;
+}
+
+// in steps 1 and 2, waitingFor lists who has not committed; with no code to post, a person on
+// that list still has to give their answer
+function todoLine(out, name) {
+  if (out.next || out.result || out.refusal) return "";
+  return out.step.waitingFor.includes(name.normalize("NFC")) ? GIVE : WAIT;
+}
+
+function resultLines(result) {
+  const { kind, labels } = result.job;
+  if (kind === "T") return [`Total: ${result.total}`, `Average: ${result.average}`];
+  const counts = labels.map((label, i) => `${label}: ${result.counts[i]}`);
+  return kind === "B" ? [...counts, `Median band: ${result.medianBand}`] : counts;
+}
+
+const refusalLine = (refusal) => `Refused: ${refusal.text}`;
+const membersLine = (members) =>
+  (members.length ? `Members in the chat: ${members.join(", ")}` : "No keys in the chat yet.");
+const smallNote = (members) => ([3, 4].includes(members.length) ? SMALL_GROUP : "");
+const rangeLine = (job) => `A whole number from ${job.min} to ${job.max}, digits only.`;
+const linesOf = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+// why: core reads an empty answer as "type a whole number", which misleads with options shown
+const missingChoice = (job, answer, ready) => ready && Boolean(job?.labels) && answer === "";
+// BigInt min and max are written as strings, since JSON.stringify refuses BigInt
+const jobKey = (job) => JSON.stringify([job.kind, `${job.min}`, `${job.max}`, job.labels]);
+
+function localStore(storage) {
+  return {
+    get: (key) => storage.getItem(key),
+    set: (key, value) => storage.setItem(key, value),
+    del: (key) => storage.removeItem(key),
+    keys: () => Array.from({ length: storage.length }, (_, i) => storage.key(i)),
+  };
+}
+
+// why the list first: removing a key while walking storage.key(i) shifts the rest and skips one
+function forgetAll(storage) {
+  const ours = localStore(storage).keys().filter((key) => key.startsWith("bu:"));
+  ours.forEach((key) => storage.removeItem(key));
+  return ours.length;
+}
+
+// why two presses and no dialog: a dialog is clicked through by habit, and one slip mid-session
+// deletes keys the session still needs
+const forgetPress = (armedUntil, now) => (now <= armedUntil ? "forget" : "arm");
+
+async function canMakeKeys(subtle) {
+  try {
+    await subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const $ = (id) => document.getElementById(id);
+
+function textElement(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+function setLine(node, text) {
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+function setList(list, lines) {
+  list.replaceChildren(...lines.map((line) => textElement("li", line)));
+  list.hidden = !lines.length;
+}
+
+function choiceOf(label, index) {
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "choice";
+  radio.value = `${index}`;
+  const item = document.createElement("label");
+  item.className = "check";
+  // append with a string adds a text node: the label is never read as HTML
+  item.append(radio, label);
+  return item;
+}
+
+function showCode(box, code) {
+  box.hidden = !code;
+  box.querySelector("[data-code]").textContent = code ?? "";
+  setLine(box.querySelector("[data-said]"), "");
+}
+
+function selectText(node) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+}
+
+async function copyCode(box) {
+  const code = box.querySelector("[data-code]");
+  const said = box.querySelector("[data-said]");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    setLine(said, "Copied.");
+  } catch {
+    selectText(code);
+    setLine(said, "Select the code and copy it.");
+  }
+}
+
+async function shareCode(box) {
+  const said = box.querySelector("[data-said]");
+  try {
+    await navigator.share({ text: box.querySelector("[data-code]").textContent });
+    setLine(said, "");
+  } catch (error) {
+    if (error.name !== "AbortError") setLine(said, "Sharing did not work; use Copy.");
+  }
+}
+
+function wireCodeBox(box) {
+  const share = box.querySelector("[data-share]");
+  share.hidden = typeof navigator.share !== "function";
+  share.addEventListener("click", () => shareCode(box));
+  box.querySelector("[data-copy]").addEventListener("click", () => copyCode(box));
+}
+
+function showJobFields() {
+  const total = $("job").value === "T";
+  $("range").hidden = !total;
+  $("labels").hidden = total;
+}
+
+async function pressMake() {
+  const kind = $("job").value;
+  const range = { min: $("min").value.trim(), max: $("max").value.trim() };
+  const options = kind === "T" ? range : { labels: linesOf($("options").value) };
+  const out = await startCode($("word").value, $("name").value, kind, options);
+  setLine($("start-refusal"), out.refusal ? refusalLine(out.refusal) : "");
+  showCode($("start-code"), out.next);
+}
+
+function buildAnswer(job) {
+  $("total-answer").hidden = Boolean(job.labels);
+  $("choice-answer").hidden = !job.labels;
+  $("answer-range").textContent = job.labels ? "" : rangeLine(job);
+  $("choices").replaceChildren(...(job.labels ?? []).map(choiceOf));
+  page.shownJob = jobKey(job);
+}
+
+// the controls are built again only for another job, so a chosen option stays chosen
+function showAnswer(job, members) {
+  if (jobKey(job) !== page.shownJob) buildAnswer(job);
+  page.job = job;
+  setLine($("members"), membersLine(members));
+  setLine($("small"), smallNote(members));
+  $("answer-part").hidden = false;
+}
+
+function answerOf() {
+  if (!page.job?.labels) return $("answer").value.trim();
+  return document.querySelector("input[name=choice]:checked")?.value ?? "";
+}
+
+function showResult(result) {
+  $("result").hidden = !result;
+  if (!result) return;
+  $("result-lines").replaceChildren(...resultLines(result).map((line) => textElement("li", line)));
+  $("fingerprint").textContent = result.fingerprint;
+}
+
+function showOutcome(out, name) {
+  setLine($("refusal"), out.refusal ? refusalLine(out.refusal) : "");
+  showCode($("next-code"), out.next);
+  setLine($("todo"), todoLine(out, name));
+  setLine($("step"), out.step ? stepLine(out.step, out.result) : "");
+  setList($("notes"), out.notes);
+  showResult(out.result);
+  if (out.job) showAnswer(out.job, out.members);
+  $("outcome").hidden = false;
+}
+
+function setBusy(busy) {
+  for (const id of ["next", "leave"]) $(id).disabled = busy || page.noKeys;
+}
+
+// why ready is false on leave: the next session's member list has to be confirmed on its own
+async function pressNext(leave) {
+  const ready = !leave && $("ready").checked;
+  const me = { name: $("name").value, answer: answerOf(), ready, leave };
+  if (missingChoice(page.job, me.answer, ready)) return setLine($("todo"), CHOOSE);
+  setBusy(true);
+  const out = await advance($("chat").value, me, page.store);
+  setBusy(false);
+  showOutcome(out, me.name);
+}
+
+function disarm() {
+  clearTimeout(page.timer);
+  page.armedUntil = 0;
+  $("forget").textContent = FORGET;
+}
+
+function pressForget() {
+  if (forgetPress(page.armedUntil, Date.now()) === "arm") {
+    page.armedUntil = Date.now() + ARMED_MS;
+    page.timer = setTimeout(disarm, ARMED_MS);
+    $("forget").textContent = AGAIN;
+    return;
+  }
+  disarm();
+  const count = forgetAll(localStorage);
+  const items = count === 1 ? "item" : "items";
+  setLine($("forgotten"), `Deleted ${count} saved ${items} from this browser.`);
+}
+
+function noKeys() {
+  page.noKeys = true;
+  setLine($("no-keys"), NO_KEYS);
+  for (const id of ["make", "next", "leave"]) $(id).disabled = true;
+}
+
+// why untick: the tick confirms the member list shown, which came from the chat as it was then;
+// a new paste or another name can hold another list, so it has to be ticked again after Next
+function wirePage() {
+  page.store = localStore(localStorage);
+  wireCodeBox($("start-code"));
+  wireCodeBox($("next-code"));
+  $("job").addEventListener("change", showJobFields);
+  $("make").addEventListener("click", pressMake);
+  $("next").addEventListener("click", () => pressNext(false));
+  $("leave").addEventListener("click", () => pressNext(true));
+  $("forget").addEventListener("click", pressForget);
+  const untick = () => ($("ready").checked = false);
+  $("chat").addEventListener("input", untick);
+  $("name").addEventListener("input", untick);
+  showJobFields();
+}
+
+async function openPage() {
+  wirePage();
+  if (!(await canMakeKeys(globalThis.crypto?.subtle))) noKeys();
+  document.body.dataset.ready = "yes";
+}
+
+if (typeof document === "object") openPage();
+
+// Node tests load the pure parts; only Node has `module`.
+if (typeof module === "object") module.exports = { stepLine, todoLine, resultLines, refusalLine,
+  membersLine, smallNote, rangeLine, linesOf, missingChoice, localStore, forgetAll, forgetPress,
+  canMakeKeys, choiceOf, textElement };

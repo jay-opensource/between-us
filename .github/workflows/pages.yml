@@ -1,0 +1,36 @@
+# Publishes the site to GitHub Pages. It runs only by hand, never on a push.
+# To turn it on: Settings, Pages, Source "GitHub Actions"; then Actions, pages, Run workflow.
+# Pages on a private repo needs a paid plan, so run it after the repo is public.
+name: pages
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      # only the site goes in: no tests data, no workflows
+      - name: Copy the site files
+        run: |
+          set -e
+          for f in index.html style.css core.js ui.js demo.js tests/selftest.test.html; do
+            test -f "$f" || { echo "missing $f" >&2; exit 1; }
+          done
+          mkdir -p _site/tests
+          cp index.html style.css core.js ui.js demo.js _site/
+          cp tests/selftest.test.html _site/tests/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
