@@ -342,6 +342,17 @@ test("after Leave with no new session the page says so and clears the old code a
   assert.equal(again.byId("step").hidden, true);
 });
 
+test("Leave and its hint show only while advance returns a session", async () => {
+  const replies = [listReply(), { refusal: { code: "bad-name", text: "no" }, notes: [] },
+    { ...listReply(), job: null }, { notes: [], step: null, job: null }];
+  const page = await loadPage(() => replies.shift());
+  for (const shown of [true, false, true, false]) {
+    await page.press("next");
+    assert.equal(page.byId("leave").hidden, !shown);
+    assert.equal(page.byId("leave-hint").hidden, !shown);
+  }
+});
+
 test("a refused Leave does not say the person left", async () => {
   const refused = () => ({ refusal: { code: "x", text: "no" }, notes: [], step: null });
   const page = await loadPage(refused);
