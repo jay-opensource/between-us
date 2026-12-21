@@ -38,7 +38,8 @@ function demoStore() {
   };
 }
 
-// why: every panel reads the same chat, so this note is the same on all four; it is shown once
+// why: the demo plays several jobs in one chat, so every panel would say the earlier jobs' codes
+// were left out; that is normal here and is not shown
 const isOtherSessions = (note) => note.startsWith("Codes from other sessions were left out");
 const ownNotes = (out) => out.notes.filter((note) => !isOtherSessions(note));
 
@@ -67,7 +68,6 @@ function showPerson(person, out) {
   setLine(person.step, out.step ? stepLine(out.step, out.result) : "");
   setLine(person.refusal, out.refusal ? refusalLine(out.refusal) : "");
   setList(person.notes, ownNotes(out));
-  setLine($("demo-other"), out.notes.find(isOtherSessions) ?? "");
   person.result.hidden = !out.result;
   if (out.result) person.result.replaceChildren(...resultParts(out.result));
   if (out.members.length) setLine($("demo-small"), smallNote(out.members));
