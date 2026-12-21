@@ -440,8 +440,8 @@ async function commit(s, me, keys) {
   return kept;
 }
 
-// why: my saved R means I already posted a K and a C here, so a chat without my K is an older
-// copy; a key made for it would never be posted, or would be a second K, and stall the session
+// why: my saved R was made when my K was in the chat, so a chat without my K is an older copy;
+// a key made for it would never be posted, or would be a second K, and stall the session
 async function freshKeys(s) {
   const older = "This chat is older than your own codes; paste the whole chat, up to now.";
   if (s.store.get(slot(s, "r")) !== null) refuse("old-chat", older);
