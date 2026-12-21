@@ -119,6 +119,10 @@ fieldset,
   gap: var(--s1);
 }
 
+.demo p {
+  max-width: var(--reading);
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
