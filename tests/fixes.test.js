@@ -425,3 +425,19 @@ test("my own K damaged after I made my C but before posting it: the own-code sen
       "post it again from your sent messages.";
     assert.deepEqual((await advance(group.chat, ann, ann.store)).refusal, { code: "edited", text });
   });
+
+test("the option limit counts what people see, however the text is spelled", async () => {
+  const taken = [
+    "\u00E9".repeat(60), "e\u0301".repeat(60), "\u00E9".repeat(100), "e\u0301".repeat(100),
+    "\u0915\u093F".repeat(51), "\u0915\u093F".repeat(100), "\u{1F44D}\u{1F3FD}".repeat(100),
+  ];
+  for (const label of taken) {
+    const out = await startCode("w", "ana", "P", { labels: [label, "b"] });
+    assert.equal(out.refusal, null, `${[...label].length} code points`);
+  }
+  const text = "An option is at most 100 characters; shorten the long one.";
+  for (const label of ["e\u0301".repeat(101), "a".repeat(101), "\u0915\u093F".repeat(101)]) {
+    const out = await startCode("w", "ana", "P", { labels: [label, "b"] });
+    assert.deepEqual(out.refusal, { code: "bad-start", text }, `${[...label].length} code points`);
+  }
+});

@@ -236,8 +236,20 @@ const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").replac
 // labels that differ could still look alike
 const BIDI = /\p{Bidi_Control}/u;
 const OPTION_MAX = 100;
+// why graphemes: the limit counts what people see, so "\u00e9" and "e\u0301" are one character
+// each, as is a Hindi syllable written with two code points
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// why it stops past the limit: only that much matters, and a pasted label can be very long
+function seenLength(label) {
+  let length = 0;
+  for (const _ of GRAPHEMES.segment(label.normalize("NFC"))) {
+    length += 1;
+    if (length > OPTION_MAX) return length;
+  }
+  return length;
+}
 const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" &&
-  !BIDI.test(label) && [...label].length <= OPTION_MAX;
+  !BIDI.test(label) && seenLength(label) <= OPTION_MAX;
 const isLabels = (labels) => Array.isArray(labels) && labels.length >= 2 && labels.length <= 20 &&
   labels.every(isLabel) && new Set(labels.map(shownAs)).size === labels.length;
 
@@ -257,7 +269,7 @@ function startProblem([kind, ...rest]) {
   if (!["T", "P", "B"].includes(kind)) return "Choose a job: Total, Poll or Spread over bands.";
   if (kind === "T") return rangeProblem(rest);
   const labels = labelsOf(rest[0]);
-  const long = (label) => typeof label === "string" && [...label].length > OPTION_MAX;
+  const long = (label) => typeof label === "string" && seenLength(label) > OPTION_MAX;
   const count = Array.isArray(labels) && labels.length >= 2 && labels.length <= 20;
   const tooLong = `An option is at most ${OPTION_MAX} characters; shorten the long one.`;
   if (!count) return "Give 2 to 20 options, one per line.";
