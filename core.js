@@ -167,9 +167,12 @@ const labelsOf = (b64) => jsonOf(new TextDecoder().decode(fromB64(b64) ?? utf8("
 // why: counts are read by their label, so labels must differ in what people see; hidden
 // characters, spaces at the ends and the Unicode spelling (NFC or not) are no difference
 const shownAs = (label) => label.normalize("NFC").replace(ALL_HIDDEN, "").trim();
+// why: a bidirectional control turns text around on screen ("\u202Eon" shows as "no"), so two
+// labels that differ could still look alike
+const BIDI = /\p{Bidi_Control}/u;
+const isLabel = (label) => typeof label === "string" && shownAs(label) !== "" && !BIDI.test(label);
 const isLabels = (labels) => Array.isArray(labels) && labels.length >= 2 && labels.length <= 20 &&
-  labels.every((label) => typeof label === "string" && shownAs(label) !== "") &&
-  new Set(labels.map(shownAs)).size === labels.length;
+  labels.every(isLabel) && new Set(labels.map(shownAs)).size === labels.length;
 
 function jobOf([kind, ...rest]) {
   const [min, max] = rest.map((x) => (WHOLE.test(x) ? BigInt(x) : -1n));
@@ -207,17 +210,29 @@ function currentSid(codes, name, store) {
 
 // why: a session can stop for good (someone never reveals, or it was refused) while my saved key
 // or R keeps it current; leaving deletes them, so the newest start code counts again
-const leave = (codes, name, store) =>
-  forget({ sid: currentSid(codes, name, store), name, store }, "key", "r");
+function leave(codes, name, store) {
+  const sid = currentSid(codes, name, store);
+  forget({ sid, name, store }, "key", "r");
+  return sid;
+}
 
 // why: a code of this session that fails its check would be read as missing, and a later step
-// would blame the wrong person or the browser; posted again intact, it counts and this stops
-function checkDamaged(sid, own, damaged) {
+// would blame the wrong person or the browser; posted again intact, it counts and this stops.
+// A name with no intact K, C or R never joined, so its damaged code cannot block the session;
+// on the poster's own page it is a note, so the page can give them the code to post again
+function checkDamaged(s, own, damaged) {
   const intact = new Set(own.map((c) => c.kind + c.name));
-  const edited = damaged.find((d) => d.sid === sid && !intact.has(d.kind + d.name));
+  const joined = new Set(own.filter((c) => c.kind !== "S").map((c) => c.name));
+  const blocks = (d) => d.sid === s.sid && d.name !== s.name && joined.has(d.name);
+  const edited = damaged.find((d) => blocks(d) && !intact.has(d.kind + d.name));
   const text = "in this session is damaged or was changed; ask them to post it again.";
   if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
 }
+
+// why both: a key code missing or changed in the chat makes the list hash differ just as a
+// commit to another list does, and the chat cannot tell which
+const notTheList = (name) => `The keys in the chat do not match the member list in ${name}'s ` +
+  `commit: a key code is missing or changed, or ${name} committed to another list`;
 
 // why the member list: a chat only grows, so every paste holds the same first keys in the same
 // order; the first C says how many of them are members and its list hash says which, so the
@@ -227,7 +242,7 @@ async function readSession({ codes, damaged }, name, store) {
   const own = codes.filter((c) => c.sid === s.sid);
   const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
   if (two) restart("twice", `${two.name} posted two ${KINDS[two.kind]} codes`);
-  checkDamaged(s.sid, own, damaged);
+  checkDamaged(s, own, damaged);
   const all = (kind) => own.filter((c) => c.kind === kind);
   Object.assign(s, { start: all("S")[0], keys: all("K"), commits: all("C"), reveals: all("R") });
   s.job = jobOf(s.start.fields) ?? restart("bad-start", `${s.start.name}'s start code is invalid`);
@@ -235,7 +250,7 @@ async function readSession({ codes, damaged }, name, store) {
   s.hash = await listHash(s.members);
   const another = (c) => c.fields[0] !== `${s.members.length}` || c.fields[1] !== s.hash;
   const other = s.commits.find(another);
-  if (other) restart("member-list", `${other.name} committed to another member list`);
+  if (other) restart("member-list", notTheList(other.name));
   return s;
 }
 
@@ -248,13 +263,19 @@ function notesOf(s, { codes, notes }) {
   return [...notes, ...counted, ...outside.map(why)];
 }
 
+// why: with no newer start code the session just left would still be current, and reading it
+// would make a fresh key there or refuse for the key just deleted
+const LEFT = "You left this session. When someone posts a new start code, paste the chat and " +
+  "press Next.";
+
 const missing = (codes, members) => members.filter((m) => !named(codes, m.name)).map((m) => m.name);
 
 async function walk(chatText, me, store) {
   const name = nameOf(me?.name);
   // a chat that is not text holds no codes, so it gets the plain "no start code" refusal
   const chat = await readChat(typeof chatText === "string" ? chatText : "");
-  if (me.leave === true) leave(chat.codes, name, store);
+  const left = me.leave === true ? leave(chat.codes, name, store) : null;
+  if (left && left === currentSid(chat.codes, name, store)) return { notes: [LEFT] };
   const s = await readSession(chat, name, store);
   const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];
   const n = !s.commits.length ? 1 : uncommitted.length ? 2 : 3;
