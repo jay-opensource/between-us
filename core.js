@@ -10,7 +10,11 @@ const SID = String.raw`[a-z0-9-]{1,20}-[A-Za-z0-9]{4}`;
 const HIDDEN = /\p{Default_Ignorable_Code_Point}/u;
 const ALL_HIDDEN = new RegExp(HIDDEN, "gu");
 const NAME = String.raw`[\p{L}\p{M}\p{N}\p{Default_Ignorable_Code_Point}-]{1,20}`;
-const TYPED = new RegExp(`^(?!.*${HIDDEN.source})${NAME}$`, "u");
+// why: a name that starts with a mark or a dash shows blank or joins the text before it
+const LETTER = String.raw`[\p{L}\p{N}]`;
+const FIRST = new RegExp(`^${LETTER}`, "u");
+const TYPED = new RegExp(`^(?!.*${HIDDEN.source})(?=${LETTER})${NAME}$`, "u");
+const unshown = (name) => HIDDEN.test(name) || !FIRST.test(name);
 // why: at most 4 fields, so a long hostile paste is searched in linear time, not quadratic
 const TAIL = String.raw`((?:\.[A-Za-z0-9+/-]+){0,4})\.([A-Za-z0-9+/]{6})`;
 const CODE = new RegExp(String.raw`BU1\.(${SID})\.(${NAME})\.([SKCR])${TAIL}`, "u");
@@ -63,7 +67,7 @@ const makeCode = (sid, name, kind, fields) =>
 // start of the match whose check is right, and a code damaged in copying has none
 async function codeIn(text) {
   const [, sid, name, kind, rest, check] = CODE.exec(text);
-  if (HIDDEN.test(name)) return null;
+  if (unshown(name)) return null;
   const parts = [...rest.split(".").slice(1), check];
   for (let n = parts.length - 1; n >= 0; n--) {
     const code = await makeCode(sid, name, kind, parts.slice(0, n));
@@ -73,11 +77,17 @@ async function codeIn(text) {
 }
 
 const codePoint = (c) => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`;
-// why: the note shows each hidden character as its code point, so it never prints a name that
-// looks like a member's, or a blank one
-const leftOutNote = (name) => (HIDDEN.test(name)
-  ? `Left out a code from ${name.replace(ALL_HIDDEN, codePoint)}: its name has hidden characters.`
-  : `A code from ${name} is damaged or cut; ask them to post it again.`);
+const SHOWN_AS_POINTS = new RegExp(`${HIDDEN.source}|\\p{M}`, "gu");
+// why: the note shows each hidden character and mark as its code point, so it never prints a
+// name that looks like a member's, or a blank one
+function leftOutNote(name) {
+  const points = name.replace(SHOWN_AS_POINTS, codePoint);
+  if (HIDDEN.test(name)) return `Left out a code from ${points}: its name has hidden characters.`;
+  if (!FIRST.test(name)) {
+    return `Left out a code from ${points}: its name does not start with a letter or a digit.`;
+  }
+  return `A code from ${name} is damaged or cut; ask them to post it again.`;
+}
 
 async function readChat(chat) {
   const found = [...new Set(chat.normalize("NFC").match(new RegExp(CODE, "gu")))];
@@ -87,7 +97,7 @@ async function readChat(chat) {
   const codes = new Map(read.filter(Boolean).map((code) => [code.text, code]));
   const unread = found.filter((_, i) => !read[i]).map((text) => CODE.exec(text));
   const notes = unread.map(([, , name]) => leftOutNote(name));
-  const damaged = unread.filter(([, , name]) => !HIDDEN.test(name))
+  const damaged = unread.filter(([, , name]) => !unshown(name))
     .map(([, sid, name, kind]) => ({ sid, name, kind }));
   return { codes: [...codes.values()], notes, damaged };
 }
@@ -197,7 +207,8 @@ async function savedCodes(s) {
 
 function nameOf(raw) {
   const name = typeof raw === "string" ? raw.normalize("NFC") : "";
-  const text = "A name is 1 to 20 letters, digits or dashes, with no spaces or hidden characters.";
+  const text = "A name is 1 to 20 letters, digits or dashes, starting with a letter or a digit, " +
+    "with no spaces or hidden characters.";
   return TYPED.test(name) ? name : refuse("bad-name", text);
 }
 

@@ -242,3 +242,33 @@ test("base64 of any length, past what fits in one call's arguments", () => {
     assert.equal(toB64(bytes), bytes.toString("base64").replace(/=+$/, ""), `${size}`);
   }
 });
+
+test("a name must start with a letter or a digit, typed or read from the chat", async () => {
+  const text = "A name is 1 to 20 letters, digits or dashes, starting with a letter or a digit, " +
+    "with no spaces or hidden characters.";
+  const group = makeGroup(["ana", "ben", "cy"], ["5", "6", "7"]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  for (const name of ["\u0301", "\u0301ana", "-ana", "-"]) {
+    const typed = await startCode("w", name, "T", { min: 0, max: 9 });
+    assert.deepEqual(typed.refusal, { code: "bad-name", text }, name);
+    const out = await advance(group.chat, { name }, memoryStore());
+    assert.deepEqual(out.refusal, { code: "bad-name", text }, name);
+  }
+  for (const name of ["ana", "1ana", "ana-1", "\u00E9", "e\u0301"]) {
+    assert.equal((await startCode("w", name, "T", { min: 0, max: 9 })).refusal, null, name);
+  }
+});
+
+test("a code from a name that starts with a mark is left out, shown by code point", async () => {
+  const group = makeGroup(["ana", "ben", "\u0301"], ["5", "6", "7"]);
+  await start(group, "pay", "T", { min: 0, max: 100 });
+  for (const p of group.people.slice(0, 2)) await turn(group, p);
+  const sid = await sidOf(group.chat);
+  const mark = await makeCode(sid, "\u0301", "K", ["x"]);
+  for (const code of [mark, `${mark.slice(0, -1)}${mark.endsWith("Q") ? "R" : "Q"}`]) {
+    const { codes, notes, damaged } = await readChat(`${group.chat}\nzed: ${code}`);
+    assert.equal(codes.length, 3);
+    const note = "Left out a code from <U+0301>: its name does not start with a letter or a digit.";
+    assert.deepEqual([notes, damaged], [[note], []]);
+  }
+});
