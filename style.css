@@ -43,13 +43,23 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* the real flow keeps the reading width in the middle column; the demo spans all three */
 main {
-  box-sizing: border-box;
-  max-width: calc(var(--reading) + 2 * var(--s3));
-  margin: 0 auto;
   padding: var(--s3);
   display: grid;
-  gap: var(--s3);
+  grid-template-columns: minmax(0, 1fr) min(100%, var(--reading)) minmax(0, 1fr);
+  gap: var(--s3) 0;
+}
+
+main > * {
+  grid-column: 2;
+}
+
+main > .demo {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 100%;
+  max-width: calc(2 * var(--reading));
 }
 
 h1 {
@@ -57,7 +67,8 @@ h1 {
   margin: 0 0 var(--s1);
 }
 
-h2 {
+h2,
+h3 {
   font: var(--section);
   margin: 0;
 }
@@ -90,9 +101,16 @@ fieldset,
   gap: var(--s1);
 }
 
-.pair {
+.pair,
+.people,
+.columns {
   display: grid;
   gap: var(--s2);
+}
+
+.stack {
+  display: grid;
+  gap: var(--s3);
 }
 
 .row {
@@ -242,6 +260,20 @@ a {
 
 .word {
   font-weight: 600;
+}
+
+/* the demo's panels: 1 across on a phone, 2 from 640 wide, 4 from 1200 */
+@media (min-width: 40rem) {
+  .people,
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 75rem) {
+  .people {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* phone width: the page edge and the panels go from 24 to 16 */

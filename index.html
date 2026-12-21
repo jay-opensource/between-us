@@ -15,6 +15,86 @@ sees anyone else's answer. The codes travel through the group chat.</p>
 </header>
 <p id="no-keys" class="refused" role="alert" hidden></p>
 
+<section id="demo" class="demo stack" aria-labelledby="demo-title">
+<h2 id="demo-title">Try it: four people on one page</h2>
+<p>ana, ben, cy and dee each get a panel. Each panel runs the same code as the page below, keeps
+its own keys and answers, and reads only the shared chat. Press Play to watch them find the
+total of their pay, their pay over bands and a poll on the lunch day, one after another in one
+chat.</p>
+<button id="play" type="button" class="next">Play 4 people</button>
+<p id="demo-now" role="status" hidden></p>
+<div id="people" class="people"></div>
+<p id="demo-small" hidden></p>
+<div class="panel field">
+<label for="demo-chat">The shared chat</label>
+<textarea id="demo-chat" rows="12" spellcheck="false" autocomplete="off"></textarea>
+</div>
+<div id="after" class="stack" hidden>
+<div class="columns">
+<section class="panel" aria-labelledby="saw-title">
+<h3 id="saw-title">What the chat saw</h3>
+<p class="hint">The numbers in each reveal code: the person's answer with masks added, mod
+2^64. The chat also holds every key and commit code, and no answer.</p>
+<div id="saw" class="stack"></div>
+</section>
+<section class="panel" aria-labelledby="learned-title">
+<h3 id="learned-title">What each person learned</h3>
+<p class="hint">Each panel worked this out from the chat alone. The same fingerprint means they
+all read the same codes.</p>
+<div id="learned" class="stack"></div>
+</section>
+</div>
+<section class="panel" aria-labelledby="see-title">
+<h3 id="see-title">See for yourself</h3>
+<p>Pick a reveal code from the chat and any answer. The page works out the mask that turns that
+answer into exactly that code.</p>
+<div class="field">
+<label for="pick-code">Reveal code</label>
+<select id="pick-code"></select>
+</div>
+<div id="any-number-part" class="field">
+<label for="any-number">Any answer</label>
+<input id="any-number" inputmode="numeric" autocomplete="off" value="12345">
+<p id="any-hint" class="hint" hidden></p>
+</div>
+<div id="any-option-part" class="field" hidden>
+<label for="any-option">Any answer</label>
+<select id="any-option"></select>
+</div>
+<ul id="mask-lines" class="mono" hidden></ul>
+<p id="mask-sum" class="code" hidden></p>
+<p class="hint">Without the pair keys, every answer fits this code equally well; the secrecy
+rests on the pair keys staying secret.</p>
+</section>
+<section class="panel" aria-labelledby="change-title">
+<h3 id="change-title">Change an answer after the commit</h3>
+<p>dee's attacker gets only the chat and dee's own saved data, as a real attacker would. In a
+new session, once everyone has committed, it posts a well-formed reveal code for dee with 25000
+added to dee's number and a fresh salt, in place of dee's real one. Then everyone presses
+Next.</p>
+<button id="tamper-answer" type="button">Post a changed reveal for dee</button>
+<ul id="answer-outcome" hidden></ul>
+</section>
+<section class="panel" aria-labelledby="copy-title">
+<h3 id="copy-title">Copy someone's key</h3>
+<p>dee's attacker gets only the chat. It starts a new session and posts a key code under dee's
+name that holds ana's public key, taken from the chat. Then everyone presses Next.</p>
+<button id="tamper-key" type="button">Post ana's key as dee's</button>
+<ul id="key-outcome" hidden></ul>
+</section>
+<section class="panel" aria-labelledby="edit-title">
+<h3 id="edit-title">Edit any code</h3>
+<p>In the shared chat above, change one letter or digit to another in any code, anywhere after
+its .S., .K., .C. or .R. Then press Next for everyone: each panel reads the chat again, the
+changed code fails its check, and each panel names who posted it.</p>
+<button id="next-all" type="button">Next for everyone</button>
+<ul id="edit-outcome" hidden></ul>
+</section>
+</div>
+</section>
+
+<h2>Use it with your group</h2>
+
 <section class="panel" aria-label="Your name">
 <label for="name">Your name</label>
 <input id="name" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -137,5 +217,6 @@ others. The group chat carries every code, and the page sends nothing anywhere e
 </main>
 <script src="core.js"></script>
 <script src="ui.js"></script>
+<script src="demo.js"></script>
 </body>
 </html>
