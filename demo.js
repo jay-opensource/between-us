@@ -92,9 +92,9 @@ async function pressFor(person, me) {
 
 // one round: each person presses Next in turn and posts the code they get; an attacker named in
 // `swap` posts its own code in place of that person's
-async function everyone(meOf, swap = {}) {
+async function everyone(meFor, swap = {}) {
   for (const [i, person] of group.people.entries()) {
-    const out = await pressFor(person, meOf(i));
+    const out = await pressFor(person, meFor(i));
     const attacker = swap[person.name];
     const code = attacker ? await attacker($("demo-chat").value, person.store) : out.next;
     if (code) await postCode(person.name, code);
