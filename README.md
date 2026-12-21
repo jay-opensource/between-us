@@ -34,7 +34,7 @@ The details are under [Limits](#limits).
 
 Some numbers exist only if everyone shares something private. Today someone collects the answers, such as HR, a survey tool or whoever owns the spreadsheet, and people who do not trust that person may hold back or soften them.
 
-The maths to add numbers without seeing them is not new (see [Prior art](#prior-art)). The tools that use it need a server, a person who runs the session and holds the key to the result, or an install. I wanted something a group could use straight away, in the chat it already has, with nobody in charge. It is for any group that shares a chat.
+The maths to add numbers without seeing them is not new (see [Prior art](#prior-art)). The tools that use it need a server, a person who runs the session and holds the key to the result, or an install. I wanted something a group could use straight away, in the chat it already has, with nobody in charge.
 
 ## What it does
 
@@ -222,7 +222,7 @@ python -m unittest discover -s tests -p "*_test.py"
 
 ## Decisions
 
-- **Freestyle, not Sprint.** I started in Sprint (300 lines at most), but every feature with readable code did not fit, so I moved to Freestyle and kept polls, bands and the demo.
+- **Freestyle, not Sprint.** I started in Sprint (300 lines at most), but readable code for every feature did not fit, so I moved to Freestyle and kept polls, bands and the demo.
 - **A pure engine and a thin page.** `core.js` has no page access, so the same file loads in the page and in the Node tests, and the tests run the code the page runs. `ui.js` only reads the page, calls `core.js` and shows what comes back, with names, labels, notes and refusals as text, never as HTML. `demo.js` gives each of its four people their own store in memory and calls the same `advance` as real use.
 - **One function re-reads the whole chat, and the chat is the whole state.** `advance` works out everything again on each press. A chat only grows, so every paste holds the same codes in the same order, and nothing has to be synced. There is no server. `core.js` saves only each person's own key, their reveal, and a mark for each finished session. A state machine with a key vault and a general renderer was rejected because it needed more code. Refusals are `{code, text}` objects, so tests check the code and not the wording.
 - **The current session is the newest one you are part way through.** Otherwise it is the last start code in the chat. A finished session leaves a done mark, so an older copy of its chat is refused instead of starting a new key. With "the last start code" alone, a prank start code would strand anyone still finishing the first session.
@@ -250,7 +250,7 @@ Between Us does not protect against everything:
 
 ## Prior art
 
-No project doing the whole idea was found: no server, no organiser and no install, with the group chat as the only channel, a commit step and the proof on screen. Masked sums, secure aggregation and multiparty computation in the browser are not new, and this project does not claim them. The new part is the whole package.
+I found no project that does the whole idea: no server, no organiser and no install, with the group chat as the only channel, a commit step and the proof on screen. Masked sums, secure aggregation and multiparty computation in the browser are not new, and this project does not claim them. The new part is the whole package.
 
 The closest work:
 
