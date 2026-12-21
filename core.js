@@ -77,8 +77,11 @@ async function readChat(chat) {
   // keyed by the code itself, so a code with a word after it and the same code quoted
   // without it count once
   const codes = new Map(read.filter(Boolean).map((code) => [code.text, code]));
-  const notes = found.filter((_, i) => !read[i]).map((text) => leftOutNote(CODE.exec(text)[2]));
-  return { codes: [...codes.values()], notes };
+  const unread = found.filter((_, i) => !read[i]).map((text) => CODE.exec(text));
+  const notes = unread.map(([, , name]) => leftOutNote(name));
+  const damaged = unread.filter(([, , name]) => !HIDDEN.test(name))
+    .map(([, sid, name, kind]) => ({ sid, name, kind }));
+  return { codes: [...codes.values()], notes, damaged };
 }
 
 // why: X25519 ignores the top bit and reduces mod p, so a key has other spellings that would
@@ -207,14 +210,24 @@ function currentSid(codes, name, store) {
 const leave = (codes, name, store) =>
   forget({ sid: currentSid(codes, name, store), name, store }, "key", "r");
 
+// why: a code of this session that fails its check would be read as missing, and a later step
+// would blame the wrong person or the browser; posted again intact, it counts and this stops
+function checkDamaged(sid, own, damaged) {
+  const intact = new Set(own.map((c) => c.kind + c.name));
+  const edited = damaged.find((d) => d.sid === sid && !intact.has(d.kind + d.name));
+  const text = "in this session is damaged or was changed; ask them to post it again.";
+  if (edited) refuse("edited", `A code from ${edited.name} ${text}`);
+}
+
 // why the member list: a chat only grows, so every paste holds the same first keys in the same
 // order; the first C says how many of them are members and its list hash says which, so the
 // member list is fixed before anyone reveals and a key posted later changes nothing
-async function readSession(codes, name, store) {
+async function readSession({ codes, damaged }, name, store) {
   const s = { sid: currentSid(codes, name, store), name, store };
   const own = codes.filter((c) => c.sid === s.sid);
   const two = own.find((c, i) => own.findIndex((d) => d.kind + d.name === c.kind + c.name) < i);
   if (two) restart("twice", `${two.name} posted two ${KINDS[two.kind]} codes`);
+  checkDamaged(s.sid, own, damaged);
   const all = (kind) => own.filter((c) => c.kind === kind);
   Object.assign(s, { start: all("S")[0], keys: all("K"), commits: all("C"), reveals: all("R") });
   s.job = jobOf(s.start.fields) ?? restart("bad-start", `${s.start.name}'s start code is invalid`);
@@ -242,7 +255,7 @@ async function walk(chatText, me, store) {
   // a chat that is not text holds no codes, so it gets the plain "no start code" refusal
   const chat = await readChat(typeof chatText === "string" ? chatText : "");
   if (me.leave === true) leave(chat.codes, name, store);
-  const s = await readSession(chat.codes, name, store);
+  const s = await readSession(chat, name, store);
   const [uncommitted, unrevealed] = [missing(s.commits, s.members), missing(s.reveals, s.members)];
   const n = !s.commits.length ? 1 : uncommitted.length ? 2 : 3;
   const done = n === 3 && !unrevealed.length;
